@@ -5,6 +5,7 @@
 - GitHub：<https://github.com/ofobike/ai-data-workbench>
 - 详细需求拆解：[`spec/backend-spec.md`](spec/backend-spec.md)
 - 架构图、第 7 部分扩展设计：[`ARCHITECTURE.md`](ARCHITECTURE.md)
+- Docker 一键部署步骤：[`DEPLOY.md`](DEPLOY.md)
 
 ## 1. 项目结构
 
@@ -12,8 +13,14 @@
 ai-data-workbench/
 ├── README.md                    # 根 README：启动、配置、取舍、进度、Mock/Live
 ├── ARCHITECTURE.md              # Mermaid 架构图 + 第 7 部分设计说明（≤2 页）
+├── DEPLOY.md                    # Docker / Compose 部署步骤
+├── deploy.sh                    # 一键构建、启动、健康检查、自动导入脚本
+├── docker-compose.yml           # 后端连接宿主机已有 MySQL
+├── docker-compose.full.yml      # 后端 + 独立 MySQL 的完整部署 override
 ├── spec/backend-spec.md         # 需求拆解、口径、接口与验收清单
 ├── backend/                     # Spring Boot + MyBatis XML + Flyway + LangChain4j
+│   ├── Dockerfile               # 多阶段构建镜像
+│   └── .dockerignore
 ├── frontend/                    # Vue 3 前端（待实现，当前为空）
 ├── data/seed-pack/              # 种子数据包及其拆分明细
 └── .gitignore
@@ -59,11 +66,22 @@ Flyway 会在后端启动时自动执行 `backend/src/main/resources/db/migratio
 
 ### 2.3 启动后端
 
+本机直接运行：
+
 ```bash
 cd backend
 mvn clean -DskipTests package
 java -jar target/workbench-backend-0.1.0-SNAPSHOT.jar
 ```
+
+Docker 一键部署（推荐）：
+
+```bash
+bash deploy.sh        # 使用宿主机已有 MySQL
+bash deploy.sh full   # 同时启动独立 MySQL 容器
+```
+
+完整 Dockerfile、Compose 和环境变量说明见 [`DEPLOY.md`](DEPLOY.md)。
 
 开发模式也可以直接：
 

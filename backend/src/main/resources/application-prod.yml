@@ -21,4 +21,5 @@ logging:
     com.trendee.workbench: INFO
 
 app:
-  auto-import: false
+  # 容器部署时可通过 APP_AUTO_IMPORT=true 在空库启动时自动导入种子数据
+  auto-import: ${APP_AUTO_IMPORT:false}

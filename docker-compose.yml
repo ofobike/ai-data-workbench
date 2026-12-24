@@ -1,0 +1,37 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: ai-data-workbench-backend:latest
+    container_name: ai-data-workbench-backend
+    restart: unless-stopped
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    environment:
+      # 默认连接宿主机已有 MySQL；Linux/Windows Docker Desktop 均通过 host.docker.internal 访问
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      MYSQL_HOST: ${MYSQL_HOST:-host.docker.internal}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-langchain4j}
+      MYSQL_USERNAME: ${MYSQL_USERNAME:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-root}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      DB_POOL_MIN: ${DB_POOL_MIN:-2}
+      APP_SEED_PATH: ${APP_SEED_PATH:-classpath:seed/seed_all.json}
+      APP_AUTO_IMPORT: ${APP_AUTO_IMPORT:-true}
+      APP_ANALYSIS_MODE: ${APP_ANALYSIS_MODE:-mock}
+      APP_ANALYSIS_BASE_URL: ${APP_ANALYSIS_BASE_URL:-https://api.openai.com/v1}
+      APP_ANALYSIS_API_KEY: ${APP_ANALYSIS_API_KEY:-}
+      APP_ANALYSIS_MODEL: ${APP_ANALYSIS_MODEL:-gpt-4o-mini}
+      APP_ANALYSIS_TIMEOUT: ${APP_ANALYSIS_TIMEOUT:-60}
+      APP_ANALYSIS_MAX_RETRIES: ${APP_ANALYSIS_MAX_RETRIES:-1}
+      LOG_DIR: /app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - backend-logs:/app/logs
+
+volumes:
+  backend-logs:
