@@ -63,34 +63,3 @@ export function anomalyStatusLabel(status) {
   if (!status) return '—'
   return ANOMALY_STATUS_LABELS[status] || status
 }
-
-export function formatRate(value) {
-  if (value === null || value === undefined) return '—'
-  const num = Number(value)
-  if (Number.isNaN(num)) return '—'
-  return `${(num * 100).toFixed(1)}%`
-}
-
-export function formatRateLong(value) {
-  if (value === null || value === undefined) return '—'
-  const num = Number(value)
-  if (Number.isNaN(num)) return '—'
-  return `${(num * 100).toFixed(2)}%`
-}
-
-export function formatJson(value) {
-  if (value === null || value === undefined) return '—'
-  return JSON.stringify(value, null, 2)
-}
-
-export function compactDetails(details) {
-  if (!details || typeof details !== 'object') return '—'
-  return Object.entries(details)
-    .map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`)
-    .join('；')
-}
-
-export function newIdempotencyKey(prefix) {
-  const uuid = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`
-  return `${prefix}-${uuid}`
-}

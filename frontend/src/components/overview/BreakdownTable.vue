@@ -1,5 +1,5 @@
 <script setup>
-import { formatRate } from '../labels'
+import { formatRate } from '@/utils/format'
 
 defineProps({
   title: { type: String, required: true },

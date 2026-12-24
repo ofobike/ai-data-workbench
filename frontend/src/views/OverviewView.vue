@@ -1,9 +1,12 @@
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api } from '../api'
-import DomainFilters from '../components/DomainFilters.vue'
-import BreakdownTable from '../components/BreakdownTable.vue'
-import { anomalyLabel, formatRate } from '../labels'
+import { RouterLink } from 'vue-router'
+import { getDimensions, getOverview } from '@/api/overview'
+import DomainFilters from '@/components/filters/DomainFilters.vue'
+import BreakdownTable from '@/components/overview/BreakdownTable.vue'
+import OverviewMetrics from '@/components/overview/OverviewMetrics.vue'
+import AnomalyBreakdownTable from '@/components/overview/AnomalyBreakdownTable.vue'
+import { anomalyLabel } from '@/constants/labels'
 
 const refreshVersion = inject('refreshVersion', ref(0))
 
@@ -16,13 +19,9 @@ const error = ref('')
 let disposed = false
 let loadSeq = 0
 
-function emptyDimensions() {
-  return { brands: [], assets: [], platforms: [], dates: [] }
-}
-
 async function loadDimensions() {
   try {
-    dimensions.value = await api.dimensions()
+    dimensions.value = await getDimensions()
   } catch (err) {
     if (!disposed) error.value = err.message
   }
@@ -33,7 +32,7 @@ async function loadOverview() {
   loading.value = true
   error.value = ''
   try {
-    const data = await api.overview(filters.value)
+    const data = await getOverview(filters.value)
     if (seq === loadSeq && !disposed) overview.value = data
   } catch (err) {
     if (seq === loadSeq && !disposed) error.value = err.message
@@ -84,18 +83,7 @@ onBeforeUnmount(() => {
 
   <div v-if="error" class="card error-card">加载失败：{{ error }}</div>
 
-  <div v-if="overview" class="metrics">
-    <div class="metric"><span>应有任务</span><strong>{{ overview.expectedTasks }}</strong></div>
-    <div class="metric"><span>有效完成</span><strong>{{ overview.validCompleted }}</strong></div>
-    <div class="metric"><span>未完成</span><strong>{{ overview.incompleteTasks }}</strong></div>
-    <div class="metric"><span>异常任务（去重）</span><strong>{{ overview.anomalyTasks }}</strong></div>
-    <div class="metric"><span>完成率</span><strong>{{ formatRate(overview.completionRate) }}</strong></div>
-    <div class="metric">
-      <span>整体提及率（有效完成分母）</span>
-      <strong>{{ formatRate(overview.mentionRate) }}</strong>
-      <span class="muted">{{ overview.mentionedCount }} / {{ overview.validCompleted }}</span>
-    </div>
-  </div>
+  <OverviewMetrics v-if="overview" :overview="overview" />
 
   <div v-if="overview && overview.expectedTasks === 0" class="card muted">
     当前筛选范围没有应有任务；请点击右上角“加载测试数据”或调整筛选条件。
@@ -106,24 +94,7 @@ onBeforeUnmount(() => {
       <BreakdownTable title="按平台对比（提及率 / 完成率）" :rows="overview.byPlatform || []" />
       <BreakdownTable title="按品牌对比（提及率 / 完成率）" :rows="overview.byBrand || []" />
       <BreakdownTable title="按监测日期对比（提及率 / 完成率）" :rows="overview.byDate || []" />
-      <div class="card">
-        <h3>当前 OPEN 异常按类型统计</h3>
-        <div v-if="!anomalyRows.length" class="muted">当前筛选范围没有 OPEN 异常</div>
-        <table v-else>
-          <thead>
-            <tr>
-              <th>异常类型</th>
-              <th>数量</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in anomalyRows" :key="row.key">
-              <td>{{ row.label }} <span class="muted">({{ row.key }})</span></td>
-              <td>{{ row.count }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <AnomalyBreakdownTable :rows="anomalyRows" />
     </div>
   </template>
 

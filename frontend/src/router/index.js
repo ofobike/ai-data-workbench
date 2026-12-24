@@ -1,8 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import OverviewView from './views/OverviewView.vue'
-import TasksView from './views/TasksView.vue'
-import TaskDetailView from './views/TaskDetailView.vue'
-import InspectionsView from './views/InspectionsView.vue'
+import OverviewView from '@/views/OverviewView.vue'
+import TasksView from '@/views/TasksView.vue'
+import TaskDetailView from '@/views/TaskDetailView.vue'
+import InspectionsView from '@/views/InspectionsView.vue'
 
 const routes = [
   { path: '/', name: 'overview', component: OverviewView },

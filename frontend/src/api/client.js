@@ -10,7 +10,11 @@ function buildQuery(params = {}) {
   return query ? `?${query}` : ''
 }
 
-async function request(path, options = {}) {
+/**
+ * 统一请求封装：拼接 API_BASE、查询参数、JSON body，并识别后端 ApiResponse。
+ * 非 2xx 或 code !== 0 时抛出带 status/code/traceId 的 Error，供页面统一展示。
+ */
+export async function request(path, options = {}) {
   const { method = 'GET', params, body, headers = {} } = options
   const requestHeaders = { ...headers }
   if (body !== undefined) requestHeaders['Content-Type'] = 'application/json'
@@ -47,28 +51,4 @@ async function request(path, options = {}) {
   }
 
   return payload && Object.prototype.hasOwnProperty.call(payload, 'data') ? payload.data : payload
-}
-
-export const api = {
-  health: () => request('/api/health'),
-  importSeed: () => request('/api/admin/import-seed', { method: 'POST' }),
-  dimensions: () => request('/api/meta/dimensions'),
-  overview: (params) => request('/api/overview', { params }),
-  tasks: (params) => request('/api/tasks', { params }),
-  taskDetail: (taskKey) => request(`/api/tasks/${encodeURIComponent(taskKey)}`),
-  reanalyze: (captureId, idempotencyKey) =>
-    request(`/api/captures/${encodeURIComponent(captureId)}/reanalyze`, {
-      method: 'POST',
-      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
-    }),
-  job: (jobId) => request(`/api/jobs/${encodeURIComponent(jobId)}`),
-  runInspection: (asOf) => request('/api/inspections', { method: 'POST', params: { asOf } }),
-  latestInspection: () => request('/api/inspections/latest'),
-  recover: (taskKey, { anomalyId, idempotencyKey } = {}) =>
-    request(`/api/tasks/${encodeURIComponent(taskKey)}/recover`, {
-      method: 'POST',
-      params: { anomalyId },
-      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {},
-    }),
-  recoveryAction: (actionId) => request(`/api/recovery-actions/${encodeURIComponent(actionId)}`),
 }
