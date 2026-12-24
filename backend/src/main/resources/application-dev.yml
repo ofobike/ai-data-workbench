@@ -1,0 +1,25 @@
+# 开发环境配置：本地 Docker MySQL（数据库需提前创建）
+# 数据库结构由 Flyway 的 db/migration 脚本管理。
+spring:
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:langchain4j}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:root}
+    hikari:
+      pool-name: WorkbenchDevHikariPool
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: ${DB_POOL_MIN:2}
+      connection-timeout: 30000
+      validation-timeout: 5000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+logging:
+  level:
+    root: INFO
+    com.trendee.workbench: DEBUG
+    org.springframework.jdbc.core: INFO
+
+app:
+  auto-import: ${APP_AUTO_IMPORT:false}

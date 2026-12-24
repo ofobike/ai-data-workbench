@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.trendee.workbench.mapper.TaskQueryMapper">
+
+    <!-- Java record 使用构造器映射，字段顺序与 SeedModels 中的 record 声明保持一致 -->
+    <!-- expected_tasks 行映射：task_key 为业务主键 -->
+    <resultMap id="expectedTaskMap" type="com.trendee.workbench.model.SeedModels$ExpectedTaskRow">
+        <constructor>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="asset_id" javaType="java.lang.String"/>
+            <arg column="brand_id" javaType="java.lang.String"/>
+            <arg column="tenant_id" javaType="java.lang.String"/>
+            <arg column="intent_id" javaType="java.lang.String"/>
+            <arg column="platform" javaType="java.lang.String"/>
+            <arg column="business_date" javaType="java.lang.String"/>
+            <arg column="question" javaType="java.lang.String"/>
+            <arg column="analysis_due_at" javaType="java.lang.String"/>
+            <arg column="priority" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- task_attempts 行映射：attempt_no/retry_count 为 Integer，finished_at/error_code 可为 NULL -->
+    <resultMap id="attemptMap" type="com.trendee.workbench.model.SeedModels$TaskAttemptRow">
+        <constructor>
+            <arg column="attempt_id" javaType="java.lang.String"/>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="attempt_no" javaType="java.lang.Integer"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="queued_at" javaType="java.lang.String"/>
+            <arg column="finished_at" javaType="java.lang.String"/>
+            <arg column="retry_count" javaType="java.lang.Integer"/>
+            <arg column="error_code" javaType="java.lang.String"/>
+            <arg column="worker_id" javaType="java.lang.String"/>
+            <arg column="source_mode" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- collection_records 行映射：raw_answer 为 TEXT，payload_valid 映射 Boolean -->
+    <resultMap id="captureMap" type="com.trendee.workbench.model.SeedModels$CollectionRecordRow">
+        <constructor>
+            <arg column="capture_id" javaType="java.lang.String"/>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="asset_id" javaType="java.lang.String"/>
+            <arg column="platform" javaType="java.lang.String"/>
+            <arg column="business_date" javaType="java.lang.String"/>
+            <arg column="intent_id" javaType="java.lang.String"/>
+            <arg column="question" javaType="java.lang.String"/>
+            <arg column="raw_answer" javaType="java.lang.String"/>
+            <arg column="source_url" javaType="java.lang.String"/>
+            <arg column="source_kind" javaType="java.lang.String"/>
+            <arg column="captured_at" javaType="java.lang.String"/>
+            <arg column="http_status" javaType="java.lang.Integer"/>
+            <arg column="payload_valid" javaType="java.lang.Boolean"/>
+        </constructor>
+    </resultMap>
+
+    <!-- analysis_results 行映射：两个 JSON 数组字段由 JacksonStringListTypeHandler 反序列化为 List<String> -->
+    <resultMap id="analysisMap" type="com.trendee.workbench.model.SeedModels$AnalysisResultRow">
+        <constructor>
+            <arg column="result_id" javaType="java.lang.String"/>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="capture_id" javaType="java.lang.String"/>
+            <arg column="model_mode" javaType="java.lang.String"/>
+            <arg column="model_name" javaType="java.lang.String"/>
+            <arg column="brand_mentioned" javaType="java.lang.Boolean"/>
+            <arg column="recommended" javaType="java.lang.Boolean"/>
+            <arg column="sentiment" javaType="java.lang.String"/>
+            <arg column="citation_urls" javaType="java.util.List"
+                 typeHandler="com.trendee.workbench.mybatis.JacksonStringListTypeHandler"/>
+            <arg column="evidence_text" javaType="java.lang.String"/>
+            <arg column="summary" javaType="java.lang.String"/>
+            <arg column="risk_flags" javaType="java.util.List"
+                 typeHandler="com.trendee.workbench.mybatis.JacksonStringListTypeHandler"/>
+            <arg column="analyzed_at" javaType="java.lang.String"/>
+            <arg column="result_version" javaType="java.lang.Integer"/>
+        </constructor>
+    </resultMap>
+
+    <!-- assets 行映射：品牌与产品共用 -->
+    <resultMap id="assetMap" type="com.trendee.workbench.model.SeedModels$AssetRow">
+        <constructor>
+            <arg column="asset_id" javaType="java.lang.String"/>
+            <arg column="asset_type" javaType="java.lang.String"/>
+            <arg column="asset_name" javaType="java.lang.String"/>
+            <arg column="brand_id" javaType="java.lang.String"/>
+            <arg column="brand_name" javaType="java.lang.String"/>
+            <arg column="industry" javaType="java.lang.String"/>
+            <arg column="official_domain" javaType="java.lang.String"/>
+            <arg column="reference_claim" javaType="java.lang.String"/>
+            <arg column="active" javaType="java.lang.Boolean"/>
+            <arg column="tenant_id" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- intents 行映射 -->
+    <resultMap id="intentMap" type="com.trendee.workbench.model.SeedModels$IntentRow">
+        <constructor>
+            <arg column="intent_id" javaType="java.lang.String"/>
+            <arg column="asset_id" javaType="java.lang.String"/>
+            <arg column="intent_type" javaType="java.lang.String"/>
+            <arg column="question" javaType="java.lang.String"/>
+            <arg column="scenario" javaType="java.lang.String"/>
+            <arg column="language" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- metric_snapshots 行映射：reported_mention_rate 可为 NULL -->
+    <resultMap id="snapshotMap" type="com.trendee.workbench.model.SeedModels$MetricSnapshotRow">
+        <constructor>
+            <arg column="brand_id" javaType="java.lang.String"/>
+            <arg column="platform" javaType="java.lang.String"/>
+            <arg column="business_date" javaType="java.lang.String"/>
+            <arg column="expected_tasks" javaType="java.lang.Integer"/>
+            <arg column="reported_completed" javaType="java.lang.Integer"/>
+            <arg column="reported_mention_rate" javaType="java.lang.Double"/>
+            <arg column="generated_at" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- recovery_fixtures 行映射：expected_mentioned 可为 NULL -->
+    <resultMap id="recoveryFixtureMap" type="com.trendee.workbench.model.SeedModels$RecoveryFixtureRow">
+        <constructor>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="recovery_mode" javaType="java.lang.String"/>
+            <arg column="raw_answer" javaType="java.lang.String"/>
+            <arg column="source_url" javaType="java.lang.String"/>
+            <arg column="expected_mentioned" javaType="java.lang.Boolean"/>
+            <arg column="notes" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 应有任务全集；按 task_key 排序，Service 层按最新记录规则聚合 -->
+    <select id="findAllExpectedTasks" resultMap="expectedTaskMap">
+        SELECT task_key, asset_id, brand_id, tenant_id, intent_id, platform, business_date,
+               question, analysis_due_at, priority
+        FROM expected_tasks
+        ORDER BY task_key
+    </select>
+
+    <!-- 执行尝试全集；同一 task_key 多行，attempt_no 升序便于取最新 -->
+    <select id="findAllAttempts" resultMap="attemptMap">
+        SELECT attempt_id, task_key, attempt_no, state, queued_at, finished_at, retry_count,
+               error_code, worker_id, source_mode
+        FROM task_attempts
+        ORDER BY task_key, attempt_no, attempt_id
+    </select>
+
+    <!-- 原始回答全集；captured_at 升序，最大值即最新采集 -->
+    <select id="findAllCaptures" resultMap="captureMap">
+        SELECT capture_id, task_key, asset_id, platform, business_date, intent_id, question,
+               raw_answer, source_url, source_kind, captured_at, http_status, payload_valid
+        FROM collection_records
+        ORDER BY task_key, captured_at, capture_id
+    </select>
+
+    <!-- 分析结果全集；result_version 升序，最大值即当前有效版本 -->
+    <select id="findAllAnalyses" resultMap="analysisMap">
+        SELECT result_id, task_key, capture_id, model_mode, model_name, brand_mentioned,
+               recommended, sentiment, citation_urls, evidence_text, summary, risk_flags,
+               analyzed_at, result_version
+        FROM analysis_results
+        ORDER BY task_key, result_version, result_id
+    </select>
+
+    <!-- 资产全集：用于筛选维度与 task 展示 -->
+    <select id="findAllAssets" resultMap="assetMap">
+        SELECT asset_id, asset_type, asset_name, brand_id, brand_name, industry,
+               official_domain, reference_claim, active, tenant_id
+        FROM assets
+        ORDER BY asset_id
+    </select>
+
+    <!-- 意图全集：用于任务详情与关键字筛选 -->
+    <select id="findAllIntents" resultMap="intentMap">
+        SELECT intent_id, asset_id, intent_type, question, scenario, language
+        FROM intents
+        ORDER BY intent_id
+    </select>
+
+    <!-- 预置聚合快照全集：巡检时与明细重算结果对比 -->
+    <select id="findAllMetricSnapshots" resultMap="snapshotMap">
+        SELECT brand_id, platform, business_date, expected_tasks, reported_completed,
+               reported_mention_rate, generated_at
+        FROM metric_snapshots
+        ORDER BY brand_id, platform, business_date
+    </select>
+
+    <!-- 离线补采输入全集：恢复接口按 task_key 选择 fixture -->
+    <select id="findAllRecoveryFixtures" resultMap="recoveryFixtureMap">
+        SELECT task_key, recovery_mode, raw_answer, source_url, expected_mentioned, notes
+        FROM recovery_fixtures
+        ORDER BY task_key
+    </select>
+</mapper>

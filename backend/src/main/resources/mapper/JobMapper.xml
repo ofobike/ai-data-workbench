@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.trendee.workbench.mapper.JobMapper">
+
+    <!-- analysis_jobs 行映射：不包含生成列 active_reparse_capture / active_recovery_task -->
+    <resultMap id="jobMap" type="com.trendee.workbench.model.AnalysisJobRow">
+        <constructor>
+            <arg column="job_id" javaType="java.lang.String"/>
+            <arg column="job_type" javaType="java.lang.String"/>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="capture_id" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="mode" javaType="java.lang.String"/>
+            <arg column="result_id" javaType="java.lang.String"/>
+            <arg column="error_message" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.lang.String"/>
+            <arg column="started_at" javaType="java.lang.String"/>
+            <arg column="finished_at" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- recovery_actions 行映射：before/after_state_json 保存恢复前后快照 -->
+    <resultMap id="actionMap" type="com.trendee.workbench.model.RecoveryActionRow">
+        <constructor>
+            <arg column="action_id" javaType="java.lang.String"/>
+            <arg column="job_id" javaType="java.lang.String"/>
+            <arg column="anomaly_id" javaType="java.lang.String"/>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="action_type" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="before_state_json" javaType="java.lang.String"/>
+            <arg column="after_state_json" javaType="java.lang.String"/>
+            <arg column="message" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.lang.String"/>
+            <arg column="finished_at" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 公共列片段：find* 查询复用，避免手写列名遗漏 -->
+    <sql id="jobColumns">
+        job_id, job_type, task_key, capture_id, request_id, status, mode, result_id,
+        error_message, created_at, started_at, finished_at
+    </sql>
+
+    <!-- 恢复动作公共列片段 -->
+    <sql id="actionColumns">
+        action_id, job_id, anomaly_id, task_key, action_type, status, before_state_json,
+        after_state_json, message, created_at, finished_at
+    </sql>
+
+    <!-- 不写生成列 active_reparse_capture / active_recovery_task，由 MySQL 自动计算 -->
+    <!-- 创建 QUEUED job；request_id 为空时写入 NULL，不占用唯一索引 -->
+    <insert id="insertJob">
+        INSERT INTO analysis_jobs (job_id, job_type, task_key, capture_id, request_id, status,
+            mode, result_id, error_message, created_at, started_at, finished_at)
+        VALUES (#{job.jobId}, #{job.jobType}, #{job.taskKey}, #{job.captureId,jdbcType=VARCHAR},
+            #{job.requestId,jdbcType=VARCHAR}, #{job.status}, #{job.mode},
+            #{job.resultId,jdbcType=VARCHAR}, #{job.errorMessage,jdbcType=VARCHAR},
+            #{job.createdAt}, #{job.startedAt,jdbcType=VARCHAR}, #{job.finishedAt,jdbcType=VARCHAR})
+    </insert>
+
+    <!-- 按主键查询单个异步任务状态 -->
+    <select id="findJob" resultMap="jobMap">
+        SELECT <include refid="jobColumns"/>
+        FROM analysis_jobs
+        WHERE job_id = #{jobId}
+    </select>
+
+    <!-- 使用生成列唯一索引快速找出活跃 reparse 任务 -->
+    <select id="findActiveReparseJob" resultMap="jobMap">
+        SELECT <include refid="jobColumns"/>
+        FROM analysis_jobs
+        WHERE active_reparse_capture = #{captureId}
+        ORDER BY created_at DESC
+        LIMIT 1
+    </select>
+
+    <!-- 使用生成列唯一索引快速找出活跃 recovery 任务 -->
+    <select id="findActiveRecoveryJob" resultMap="jobMap">
+        SELECT <include refid="jobColumns"/>
+        FROM analysis_jobs
+        WHERE active_recovery_task = #{taskKey}
+        ORDER BY created_at DESC
+        LIMIT 1
+    </select>
+
+    <!-- 幂等键查询：request_id 唯一索引保证同一 Idempotency-Key 只对应一个 job -->
+    <select id="findByRequestId" resultMap="jobMap">
+        SELECT <include refid="jobColumns"/>
+        FROM analysis_jobs
+        WHERE request_id = #{requestId}
+    </select>
+
+    <!-- 任务详情页展示该任务相关的 reparse/recovery 历史 job -->
+    <select id="findJobsByTask" resultMap="jobMap">
+        SELECT <include refid="jobColumns"/>
+        FROM analysis_jobs
+        WHERE task_key = #{taskKey}
+        ORDER BY created_at DESC, job_id DESC
+    </select>
+
+    <!-- CAS：只有 QUEUED 状态能被迁移到 RUNNING，返回 0 表示被其它线程处理 -->
+    <update id="markJobRunning">
+        UPDATE analysis_jobs
+        SET status = 'RUNNING', started_at = #{startedAt}
+        WHERE job_id = #{jobId} AND status = 'QUEUED'
+    </update>
+
+    <!-- 成功结束：写入 result_id、清空错误信息并记录 finished_at -->
+    <update id="markJobSucceeded">
+        UPDATE analysis_jobs
+        SET status = 'SUCCEEDED', result_id = #{resultId,jdbcType=VARCHAR},
+            error_message = NULL, finished_at = #{finishedAt}
+        WHERE job_id = #{jobId}
+    </update>
+
+    <!-- 失败结束：保留 error_message 供排查，不产生有效 analysis_results -->
+    <update id="markJobFailed">
+        UPDATE analysis_jobs
+        SET status = 'FAILED', error_message = #{errorMessage,jdbcType=VARCHAR},
+            finished_at = #{finishedAt}
+        WHERE job_id = #{jobId}
+    </update>
+
+    <!-- 创建恢复动作并保存 before 状态快照 -->
+    <insert id="insertRecoveryAction">
+        INSERT INTO recovery_actions (action_id, job_id, anomaly_id, task_key, action_type,
+            status, before_state_json, after_state_json, message, created_at, finished_at)
+        VALUES (#{action.actionId}, #{action.jobId}, #{action.anomalyId,jdbcType=VARCHAR},
+            #{action.taskKey}, #{action.actionType}, #{action.status},
+            #{action.beforeStateJson}, #{action.afterStateJson}, #{action.message,jdbcType=VARCHAR},
+            #{action.createdAt}, #{action.finishedAt,jdbcType=VARCHAR})
+    </insert>
+
+    <!-- 按 actionId 查询恢复动作详情 -->
+    <select id="findRecoveryAction" resultMap="actionMap">
+        SELECT <include refid="actionColumns"/>
+        FROM recovery_actions
+        WHERE action_id = #{actionId}
+    </select>
+
+    <!-- 通过 jobId 反查对应的恢复动作（幂等返回时使用） -->
+    <select id="findRecoveryActionByJob" resultMap="actionMap">
+        SELECT <include refid="actionColumns"/>
+        FROM recovery_actions
+        WHERE job_id = #{jobId}
+        ORDER BY created_at DESC, action_id DESC
+        LIMIT 1
+    </select>
+
+    <!-- 查询任务的全部恢复动作，按创建时间倒序 -->
+    <select id="findRecoveryActionsByTask" resultMap="actionMap">
+        SELECT <include refid="actionColumns"/>
+        FROM recovery_actions
+        WHERE task_key = #{taskKey}
+        ORDER BY created_at DESC, action_id DESC
+    </select>
+
+    <!-- 恢复动作进入 RUNNING 状态并记录提示信息 -->
+    <update id="markRecoveryActionRunning">
+        UPDATE recovery_actions
+        SET status = 'RUNNING', message = #{message,jdbcType=VARCHAR}
+        WHERE action_id = #{actionId}
+    </update>
+
+    <!-- 恢复动作结束：写入最终状态、after 状态快照与完成时间 -->
+    <update id="finishRecoveryAction">
+        UPDATE recovery_actions
+        SET status = #{status}, after_state_json = #{afterStateJson},
+            message = #{message,jdbcType=VARCHAR}, finished_at = #{finishedAt}
+        WHERE action_id = #{actionId}
+    </update>
+</mapper>

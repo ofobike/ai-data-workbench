@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.trendee.workbench.mapper.InspectionMapper">
+
+    <!-- inspection_runs 行映射：注意 InspectionRunRow 使用原始类型 int -->
+    <resultMap id="runMap" type="com.trendee.workbench.model.InspectionRunRow">
+        <constructor>
+            <arg column="run_id" javaType="java.lang.String"/>
+            <arg column="started_at" javaType="java.lang.String"/>
+            <arg column="finished_at" javaType="java.lang.String"/>
+            <arg column="as_of" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <!-- InspectionRunRow 使用原始类型 int，MyBatis 中用 _int 别名匹配构造器 -->
+            <arg column="expected_count" javaType="_int"/>
+            <arg column="valid_completed_count" javaType="_int"/>
+            <arg column="anomaly_count" javaType="_int"/>
+            <arg column="summary_json" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- inspection_anomalies 行映射：task_key/capture_id/result_id 允许为 NULL（聚合异常） -->
+    <resultMap id="anomalyMap" type="com.trendee.workbench.model.InspectionAnomalyRow">
+        <constructor>
+            <arg column="anomaly_id" javaType="java.lang.String"/>
+            <arg column="run_id" javaType="java.lang.String"/>
+            <arg column="task_key" javaType="java.lang.String"/>
+            <arg column="capture_id" javaType="java.lang.String"/>
+            <arg column="result_id" javaType="java.lang.String"/>
+            <arg column="anomaly_type" javaType="java.lang.String"/>
+            <arg column="severity" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="details_json" javaType="java.lang.String"/>
+            <arg column="detected_at" javaType="java.lang.String"/>
+            <arg column="resolved_at" javaType="java.lang.String"/>
+            <arg column="resolved_by" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 巡检批次公共列 -->
+    <sql id="runColumns">
+        run_id, started_at, finished_at, as_of, status, expected_count, valid_completed_count,
+        anomaly_count, summary_json
+    </sql>
+
+    <!-- 巡检异常公共列 -->
+    <sql id="anomalyColumns">
+        anomaly_id, run_id, task_key, capture_id, result_id, anomaly_type, severity, status,
+        details_json, detected_at, resolved_at, resolved_by
+    </sql>
+
+    <!-- 创建巡检批次（先 RUNNING，最后 finishRun 回写统计） -->
+    <insert id="insertRun">
+        INSERT INTO inspection_runs (run_id, started_at, finished_at, as_of, status,
+            expected_count, valid_completed_count, anomaly_count, summary_json)
+        VALUES (#{run.runId}, #{run.startedAt}, #{run.finishedAt,jdbcType=VARCHAR},
+            #{run.asOf,jdbcType=VARCHAR}, #{run.status}, #{run.expectedCount},
+            #{run.validCompletedCount}, #{run.anomalyCount}, #{run.summaryJson})
+    </insert>
+
+    <!-- 巡检完成：回写最终计数、summary_json、完成时间与 COMPLETED 状态 -->
+    <update id="finishRun">
+        UPDATE inspection_runs
+        SET finished_at = #{finishedAt}, status = 'COMPLETED',
+            expected_count = #{expectedCount}, valid_completed_count = #{validCompletedCount},
+            anomaly_count = #{anomalyCount}, summary_json = #{summaryJson}
+        WHERE run_id = #{runId}
+    </update>
+
+    <!-- 写入单条异常发现；OPEN/SUPERSEDED 在检测阶段确定 -->
+    <insert id="insertAnomaly">
+        INSERT INTO inspection_anomalies (anomaly_id, run_id, task_key, capture_id, result_id,
+            anomaly_type, severity, status, details_json, detected_at, resolved_at, resolved_by)
+        VALUES (#{anomaly.anomalyId}, #{anomaly.runId}, #{anomaly.taskKey,jdbcType=VARCHAR},
+            #{anomaly.captureId,jdbcType=VARCHAR}, #{anomaly.resultId,jdbcType=VARCHAR},
+            #{anomaly.anomalyType}, #{anomaly.severity}, #{anomaly.status},
+            #{anomaly.detailsJson}, #{anomaly.detectedAt}, #{anomaly.resolvedAt,jdbcType=VARCHAR},
+            #{anomaly.resolvedBy,jdbcType=VARCHAR})
+    </insert>
+
+    <!-- 最近一次巡检：按 started_at/run_id 倒序取第一条 -->
+    <select id="findLatestRun" resultMap="runMap">
+        SELECT <include refid="runColumns"/>
+        FROM inspection_runs
+        ORDER BY started_at DESC, run_id DESC
+        LIMIT 1
+    </select>
+
+    <!-- 按 runId 查询指定巡检批次 -->
+    <select id="findRun" resultMap="runMap">
+        SELECT <include refid="runColumns"/>
+        FROM inspection_runs
+        WHERE run_id = #{runId}
+    </select>
+
+    <!-- 查询批次异常：HIGH 优先，再按类型与 task_key 排序 -->
+    <select id="findAnomaliesByRun" resultMap="anomalyMap">
+        SELECT <include refid="anomalyColumns"/>
+        FROM inspection_anomalies
+        WHERE run_id = #{runId}
+        ORDER BY CASE severity WHEN 'HIGH' THEN 0 ELSE 1 END, anomaly_type, COALESCE(task_key, '')
+    </select>
+
+    <!-- 补采成功后解决最近一次巡检中该任务的 OPEN 异常；duplicate_attempt 保留不自动解决 -->
+    <update id="resolveOpenAnomaliesForLatestRun">
+        UPDATE inspection_anomalies
+        SET status = 'RESOLVED', resolved_at = #{resolvedAt}, resolved_by = #{resolvedBy}
+        WHERE run_id = (
+                SELECT run_id FROM inspection_runs ORDER BY started_at DESC, run_id DESC LIMIT 1
+              )
+          AND task_key = #{taskKey}
+          AND status = 'OPEN'
+          AND anomaly_type != 'duplicate_attempt'
+    </update>
+
+    <!-- 按 anomalyId 查询异常详情（恢复接口校验归属） -->
+    <select id="findAnomaly" resultMap="anomalyMap">
+        SELECT <include refid="anomalyColumns"/>
+        FROM inspection_anomalies
+        WHERE anomaly_id = #{anomalyId}
+    </select>
+
+    <!-- 未传 anomalyId 时，自动选取最近巡检中该任务优先级最高的 OPEN 异常 -->
+    <select id="findOpenAnomalyForLatestRun" resultMap="anomalyMap">
+        SELECT <include refid="anomalyColumns"/>
+        FROM inspection_anomalies
+        WHERE run_id = (
+                SELECT run_id FROM inspection_runs ORDER BY started_at DESC, run_id DESC LIMIT 1
+              )
+          AND task_key = #{taskKey}
+          AND status = 'OPEN'
+          AND anomaly_type != 'duplicate_attempt'
+        ORDER BY CASE severity WHEN 'HIGH' THEN 0 ELSE 1 END, anomaly_type
+        LIMIT 1
+    </select>
+</mapper>

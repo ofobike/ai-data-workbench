@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.trendee.workbench.mapper.TaskMutationMapper">
+
+    <!-- 同一 task_key 的下一个 attempt_no，配合 UNIQUE(task_key, attempt_no) 保证不重复 -->
+    <select id="nextAttemptNo" resultType="int">
+        SELECT COALESCE(MAX(attempt_no), 0) + 1
+        FROM task_attempts
+        WHERE task_key = #{taskKey}
+    </select>
+
+    <!-- 下一次重试计数：当前最大 retry_count + 1 -->
+    <select id="nextRetryCount" resultType="int">
+        SELECT COALESCE(MAX(retry_count), 0) + 1
+        FROM task_attempts
+        WHERE task_key = #{taskKey}
+    </select>
+
+    <!-- 同一 task_key 的下一个结果版本；调用方需与插入在同一临界区执行 -->
+    <select id="nextResultVersion" resultType="int">
+        SELECT COALESCE(MAX(result_version), 0) + 1
+        FROM analysis_results
+        WHERE task_key = #{taskKey}
+    </select>
+
+    <!-- 恢复流程新增一次执行尝试，初始状态由参数决定（queued / running / completed 等） -->
+    <insert id="insertAttempt">
+        INSERT INTO task_attempts (attempt_id, task_key, attempt_no, state, queued_at,
+            finished_at, retry_count, error_code, worker_id, source_mode)
+        VALUES (#{attempt.attemptId}, #{attempt.taskKey}, #{attempt.attemptNo}, #{attempt.state},
+            #{attempt.queuedAt,jdbcType=VARCHAR}, #{attempt.finishedAt,jdbcType=VARCHAR},
+            #{attempt.retryCount}, #{attempt.errorCode,jdbcType=VARCHAR},
+            #{attempt.workerId,jdbcType=VARCHAR}, #{attempt.sourceMode,jdbcType=VARCHAR})
+    </insert>
+
+    <!-- 更新 attempt 状态与结束信息；失败时写入 error_code -->
+    <update id="updateAttemptState">
+        UPDATE task_attempts
+        SET state = #{state}, finished_at = #{finishedAt,jdbcType=VARCHAR},
+            error_code = #{errorCode,jdbcType=VARCHAR}
+        WHERE attempt_id = #{attemptId}
+    </update>
+
+    <!-- 恢复流程写入新的离线补采记录（source_kind=offline_recovery） -->
+    <insert id="insertCapture">
+        INSERT INTO collection_records (capture_id, task_key, asset_id, platform, business_date,
+            intent_id, question, raw_answer, source_url, source_kind, captured_at, http_status,
+            payload_valid)
+        VALUES (#{capture.captureId}, #{capture.taskKey}, #{capture.assetId,jdbcType=VARCHAR},
+            #{capture.platform,jdbcType=VARCHAR}, #{capture.businessDate,jdbcType=VARCHAR},
+            #{capture.intentId,jdbcType=VARCHAR}, #{capture.question,jdbcType=VARCHAR},
+            #{capture.rawAnswer}, #{capture.sourceUrl,jdbcType=VARCHAR},
+            #{capture.sourceKind,jdbcType=VARCHAR}, #{capture.capturedAt,jdbcType=VARCHAR},
+            #{capture.httpStatus,jdbcType=INTEGER}, #{capture.payloadValid,jdbcType=BOOLEAN})
+    </insert>
+
+    <!-- 写入新的分析结果版本；citation_urls/risk_flags 通过 TypeHandler 转 JSON 文本 -->
+    <insert id="insertAnalysisResult">
+        INSERT INTO analysis_results (result_id, task_key, capture_id, model_mode, model_name,
+            brand_mentioned, recommended, sentiment, citation_urls, evidence_text, summary,
+            risk_flags, analyzed_at, result_version)
+        VALUES (#{result.resultId}, #{result.taskKey}, #{result.captureId}, #{result.modelMode},
+            #{result.modelName,jdbcType=VARCHAR},
+            #{result.brandMentioned,jdbcType=BOOLEAN}, #{result.recommended,jdbcType=BOOLEAN},
+            #{result.sentiment,jdbcType=VARCHAR},
+            #{result.citationUrls,jdbcType=VARCHAR,typeHandler=com.trendee.workbench.mybatis.JacksonStringListTypeHandler},
+            #{result.evidenceText,jdbcType=VARCHAR}, #{result.summary,jdbcType=VARCHAR},
+            #{result.riskFlags,jdbcType=VARCHAR,typeHandler=com.trendee.workbench.mybatis.JacksonStringListTypeHandler},
+            #{result.analyzedAt}, #{result.resultVersion})
+    </insert>
+</mapper>

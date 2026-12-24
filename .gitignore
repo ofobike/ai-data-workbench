@@ -1,0 +1,33 @@
+# Build outputs
+backend/target/
+frontend/node_modules/
+frontend/dist/
+
+# Runtime logs
+backend/logs/
+logs/
+
+# Local runtime data
+*.db
+*.db-*
+
+# Local tool scratch
+.tmp/
+
+# Original exam inputs (not part of the project deliverable)
+AI全栈工程师笔试题.docx
+AI全栈笔试_模拟数据包.zip
+
+# Environment / secrets
+.env
+.env.local
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.trendee.workbench.mapper.SeedMapper">
+
+    <!-- 按外键依赖逆序清理；同时清理巡检、job、恢复记录等运行态表，保证重复导入幂等 -->
+    <delete id="deleteInspectionAnomalies">DELETE FROM inspection_anomalies</delete>
+    <delete id="deleteInspectionRuns">DELETE FROM inspection_runs</delete>
+    <delete id="deleteRecoveryActions">DELETE FROM recovery_actions</delete>
+    <delete id="deleteAnalysisJobs">DELETE FROM analysis_jobs</delete>
+    <delete id="deleteAnalysisResults">DELETE FROM analysis_results</delete>
+    <delete id="deleteCollectionRecords">DELETE FROM collection_records</delete>
+    <delete id="deleteTaskAttempts">DELETE FROM task_attempts</delete>
+    <delete id="deleteRecoveryFixtures">DELETE FROM recovery_fixtures</delete>
+    <delete id="deleteMetricSnapshots">DELETE FROM metric_snapshots</delete>
+    <delete id="deleteExpectedTasks">DELETE FROM expected_tasks</delete>
+    <delete id="deleteIntents">DELETE FROM intents</delete>
+    <delete id="deleteAssets">DELETE FROM assets</delete>
+    <delete id="deleteConnectors">DELETE FROM connectors</delete>
+
+    <!-- 多行 INSERT：一次提交整表数据，减少 MySQL 网络往返 -->
+    <!-- connectors：采集源配置；所有 insert 都使用 foreach 多行 VALUES 批量写入 -->
+    <insert id="insertConnectors">
+        INSERT INTO connectors (connector_id, platform, connector_type, collection_mode, endpoint,
+            auth_mode, rate_limit_per_minute, enabled, note)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.connectorId}, #{item.platform}, #{item.connectorType,jdbcType=VARCHAR},
+             #{item.collectionMode,jdbcType=VARCHAR}, #{item.endpoint,jdbcType=VARCHAR},
+             #{item.authMode,jdbcType=VARCHAR}, #{item.rateLimitPerMinute,jdbcType=INTEGER},
+             COALESCE(#{item.enabled,jdbcType=BOOLEAN}, TRUE), #{item.note,jdbcType=VARCHAR})
+        </foreach>
+    </insert>
+
+    <!-- assets：3 个品牌 + 9 个产品的监测资产 -->
+    <insert id="insertAssets">
+        INSERT INTO assets (asset_id, asset_type, asset_name, brand_id, brand_name, industry,
+            official_domain, reference_claim, active, tenant_id)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.assetId}, #{item.assetType}, #{item.assetName}, #{item.brandId},
+             #{item.brandName,jdbcType=VARCHAR}, #{item.industry,jdbcType=VARCHAR},
+             #{item.officialDomain,jdbcType=VARCHAR}, #{item.referenceClaim,jdbcType=VARCHAR},
+             COALESCE(#{item.active,jdbcType=BOOLEAN}, TRUE), #{item.tenantId})
+        </foreach>
+    </insert>
+
+    <!-- intents：用户意图，外键依赖 assets，因此必须在 assets 之后导入 -->
+    <insert id="insertIntents">
+        INSERT INTO intents (intent_id, asset_id, intent_type, question, scenario, language)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.intentId}, #{item.assetId}, #{item.intentType,jdbcType=VARCHAR},
+             #{item.question}, #{item.scenario,jdbcType=VARCHAR}, #{item.language,jdbcType=VARCHAR})
+        </foreach>
+    </insert>
+
+    <!-- expected_tasks：144 条应有任务，task_key 为业务唯一键 -->
+    <insert id="insertExpectedTasks">
+        INSERT INTO expected_tasks (task_key, asset_id, brand_id, tenant_id, intent_id, platform,
+            business_date, question, analysis_due_at, priority)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.taskKey}, #{item.assetId}, #{item.brandId}, #{item.tenantId}, #{item.intentId},
+             #{item.platform}, #{item.businessDate}, #{item.question}, #{item.analysisDueAt},
+             #{item.priority,jdbcType=VARCHAR})
+        </foreach>
+    </insert>
+
+    <!-- task_attempts：空字符串的 error_code/finished_at 通过 NULLIF 转 NULL -->
+    <insert id="insertTaskAttempts">
+        INSERT INTO task_attempts (attempt_id, task_key, attempt_no, state, queued_at, finished_at,
+            retry_count, error_code, worker_id, source_mode)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.attemptId}, #{item.taskKey}, #{item.attemptNo}, #{item.state},
+             NULLIF(#{item.queuedAt,jdbcType=VARCHAR}, ''),
+             NULLIF(#{item.finishedAt,jdbcType=VARCHAR}, ''),
+             COALESCE(#{item.retryCount,jdbcType=INTEGER}, 0),
+             NULLIF(#{item.errorCode,jdbcType=VARCHAR}, ''),
+             #{item.workerId,jdbcType=VARCHAR}, #{item.sourceMode,jdbcType=VARCHAR})
+        </foreach>
+    </insert>
+
+    <!-- collection_records：原始回答，payload_valid 为空时按 false 处理 -->
+    <insert id="insertCollectionRecords">
+        INSERT INTO collection_records (capture_id, task_key, asset_id, platform, business_date,
+            intent_id, question, raw_answer, source_url, source_kind, captured_at, http_status,
+            payload_valid)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.captureId}, #{item.taskKey}, #{item.assetId,jdbcType=VARCHAR},
+             #{item.platform,jdbcType=VARCHAR}, #{item.businessDate,jdbcType=VARCHAR},
+             #{item.intentId,jdbcType=VARCHAR}, #{item.question,jdbcType=VARCHAR},
+             #{item.rawAnswer}, #{item.sourceUrl,jdbcType=VARCHAR}, #{item.sourceKind,jdbcType=VARCHAR},
+             #{item.capturedAt,jdbcType=VARCHAR}, #{item.httpStatus,jdbcType=INTEGER},
+             COALESCE(#{item.payloadValid,jdbcType=BOOLEAN}, FALSE))
+        </foreach>
+    </insert>
+
+    <!-- analysis_results：citation_urls/risk_flags 通过 TypeHandler 序列化为 JSON 文本 -->
+    <insert id="insertAnalysisResults">
+        INSERT INTO analysis_results (result_id, task_key, capture_id, model_mode, model_name,
+            brand_mentioned, recommended, sentiment, citation_urls, evidence_text, summary,
+            risk_flags, analyzed_at, result_version)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.resultId}, #{item.taskKey}, #{item.captureId}, #{item.modelMode},
+             #{item.modelName,jdbcType=VARCHAR},
+             COALESCE(#{item.brandMentioned,jdbcType=BOOLEAN}, FALSE),
+             COALESCE(#{item.recommended,jdbcType=BOOLEAN}, FALSE),
+             #{item.sentiment,jdbcType=VARCHAR},
+             #{item.citationUrls,jdbcType=VARCHAR,typeHandler=com.trendee.workbench.mybatis.JacksonStringListTypeHandler},
+             #{item.evidenceText,jdbcType=VARCHAR}, #{item.summary,jdbcType=VARCHAR},
+             #{item.riskFlags,jdbcType=VARCHAR,typeHandler=com.trendee.workbench.mybatis.JacksonStringListTypeHandler},
+             #{item.analyzedAt}, #{item.resultVersion})
+        </foreach>
+    </insert>
+
+    <!-- metric_snapshots：聚合快照，reported_mention_rate 允许为 NULL -->
+    <insert id="insertMetricSnapshots">
+        INSERT INTO metric_snapshots (brand_id, platform, business_date, expected_tasks,
+            reported_completed, reported_mention_rate, generated_at)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.brandId}, #{item.platform}, #{item.businessDate},
+             #{item.expectedTasks,jdbcType=INTEGER}, #{item.reportedCompleted,jdbcType=INTEGER},
+             #{item.reportedMentionRate,jdbcType=DOUBLE}, #{item.generatedAt,jdbcType=VARCHAR})
+        </foreach>
+    </insert>
+
+    <!-- recovery_fixtures：离线补采输入，每个 task 最多一条 -->
+    <insert id="insertRecoveryFixtures">
+        INSERT INTO recovery_fixtures (task_key, recovery_mode, raw_answer, source_url,
+            expected_mentioned, notes)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.taskKey}, #{item.recoveryMode,jdbcType=VARCHAR}, #{item.rawAnswer},
+             #{item.sourceUrl,jdbcType=VARCHAR}, #{item.expectedMentioned,jdbcType=BOOLEAN},
+             #{item.notes,jdbcType=VARCHAR})
+        </foreach>
+    </insert>
+
+    <!-- 导入结果统计：供 /api/admin/import-seed 返回各表行数并与 manifest 对照 -->
+    <select id="countConnectors" resultType="int">SELECT COUNT(*) FROM connectors</select>
+    <select id="countAssets" resultType="int">SELECT COUNT(*) FROM assets</select>
+    <select id="countIntents" resultType="int">SELECT COUNT(*) FROM intents</select>
+    <select id="countExpectedTasks" resultType="long">SELECT COUNT(*) FROM expected_tasks</select>
+    <select id="countTaskAttempts" resultType="int">SELECT COUNT(*) FROM task_attempts</select>
+    <select id="countCollectionRecords" resultType="int">SELECT COUNT(*) FROM collection_records</select>
+    <select id="countAnalysisResults" resultType="int">SELECT COUNT(*) FROM analysis_results</select>
+    <select id="countMetricSnapshots" resultType="int">SELECT COUNT(*) FROM metric_snapshots</select>
+    <select id="countRecoveryFixtures" resultType="int">SELECT COUNT(*) FROM recovery_fixtures</select>
+</mapper>
