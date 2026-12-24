@@ -10,6 +10,8 @@ import { anomalyLabel } from '@/constants/labels'
 
 const refreshVersion = inject('refreshVersion', ref(0))
 
+// 页面状态：dimensions 为筛选选项，filters 为当前筛选条件，overview 为后端按条件计算的汇总。
+// loading/error 单独维护，避免切换筛选时清空已有数据造成页面闪烁。
 const dimensions = ref({ brands: [], assets: [], platforms: [], dates: [] })
 const filters = ref({ brandId: '', assetId: '', platform: '', date: '' })
 const overview = ref(null)
@@ -17,8 +19,10 @@ const loading = ref(false)
 const error = ref('')
 
 let disposed = false
+// 筛选变化可能并发触发多次请求，用递增序号丢弃过期响应，防止慢请求覆盖新筛选结果。
 let loadSeq = 0
 
+// 维度和总览分开请求：维度失败只影响筛选选项提示，不阻断已有总览数据展示。
 async function loadDimensions() {
   try {
     dimensions.value = await getDimensions()
@@ -41,6 +45,7 @@ async function loadOverview() {
   }
 }
 
+// 后端 anomalyBreakdown 是 code -> count 的 map，这里转成表格行并补中文文案。
 const anomalyRows = computed(() =>
   Object.entries(overview.value?.anomalyBreakdown || {}).map(([key, count]) => ({
     key,
@@ -49,11 +54,13 @@ const anomalyRows = computed(() =>
   })),
 )
 
+// 手动刷新同时刷新筛选维度和当前总览；筛选变化只需重新计算总览。
 async function refresh() {
   await loadDimensions()
   await loadOverview()
 }
 
+// 任意筛选字段变化立即请求最新总览；seed 导入后通过 refreshVersion 触发整页刷新。
 watch(filters, () => loadOverview(), { deep: true })
 watch(refreshVersion, async () => {
   await loadDimensions()
@@ -65,6 +72,7 @@ onMounted(async () => {
   await loadOverview()
 })
 
+// 组件卸载后不再写回 ref，避免异步响应造成内存/界面异常。
 onBeforeUnmount(() => {
   disposed = true
 })

@@ -1,6 +1,7 @@
 <script setup>
 import { formatJson } from '@/utils/format'
 
+// 导入结果由 App.vue 传入；details 保留各表行数，方便演示时核对 9 张表导入结果。
 defineProps({
   error: { type: String, default: '' },
   result: { type: Object, default: null },

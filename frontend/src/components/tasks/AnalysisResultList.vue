@@ -1,4 +1,6 @@
 <script setup>
+// 展示全部分析版本：superseded 仅表示旧版本，不会从历史中删除；
+// 证据/引用校验标签用于直接看到该版本是否满足可追溯性约束。
 defineProps({
   results: { type: Array, default: () => [] },
 })

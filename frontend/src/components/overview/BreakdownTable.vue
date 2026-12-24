@@ -1,6 +1,8 @@
 <script setup>
 import { formatRate } from '@/utils/format'
 
+// 总览按平台/品牌/日期复用同一张对比表；rows 对应后端 BreakdownItem。
+// 提及率使用父组件传入的已完成筛选范围，不在组件里重新计算。
 defineProps({
   title: { type: String, required: true },
   rows: { type: Array, default: () => [] },

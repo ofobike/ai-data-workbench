@@ -1,4 +1,6 @@
 <script setup>
+// asOf 是可选的历史基准时间，用于验证 T+2 截止时间前后 running/queued 是否判为超时；
+// 留空交给后端使用当前时间。运行和刷新请求由父页面发起，本组件只上抛事件。
 defineProps({
   asOf: { type: String, default: '' },
   loading: { type: Boolean, default: false },

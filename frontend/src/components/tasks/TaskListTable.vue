@@ -2,6 +2,8 @@
 import { RouterLink } from 'vue-router'
 import { anomalyLabel, attemptStateLabel } from '@/constants/labels'
 
+// 列表为纯展示组件；result 自带 page/size/total/totalPages，分页只上抛目标页码。
+// 父组件负责更新 filters.page 并重新请求 /api/tasks。
 defineProps({
   result: { type: Object, default: null },
   loading: { type: Boolean, default: false },

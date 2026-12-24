@@ -1,6 +1,8 @@
 <script setup>
 import { attemptStateLabel } from '@/constants/labels'
 
+// 执行历史直接展示 task_attempts 行；注意 attempt 行数不是业务完成量，
+// 有效完成由上方 ValidityCard/TaskFactService 按最新 attempt 与证据校验计算。
 defineProps({
   attempts: { type: Array, default: () => [] },
 })

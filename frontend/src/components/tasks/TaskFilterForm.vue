@@ -2,6 +2,8 @@
 import DomainFilters from '@/components/filters/DomainFilters.vue'
 import { ANOMALY_OPTIONS, LATEST_STATE_OPTIONS } from '@/constants/labels'
 
+// 表单不持有筛选真值：所有输入变化通过 update:modelValue 回传父组件。
+// 这样父组件可以在同一对象里维护 page/size，并统一决定何时按 Enter/查询触发请求。
 const props = defineProps({
   modelValue: { type: Object, required: true },
   dimensions: { type: Object, default: () => ({ brands: [], assets: [], platforms: [], dates: [] }) },
@@ -10,6 +12,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'search', 'reset'])
 
+// 更新单个字段时复制整个对象，避免直接修改父组件传入的 props 引用。
 function updateField(key, value) {
   emit('update:modelValue', { ...props.modelValue, [key]: value })
 }

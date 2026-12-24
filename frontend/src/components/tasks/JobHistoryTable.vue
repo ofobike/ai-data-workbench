@@ -1,6 +1,7 @@
 <script setup>
 import { jobStatusLabel } from '@/constants/labels'
 
+// 异步任务历史用于事后追查失败原因：errorMessage、mode、resultId 与时间点都落库可查。
 defineProps({
   jobs: { type: Array, default: () => [] },
 })

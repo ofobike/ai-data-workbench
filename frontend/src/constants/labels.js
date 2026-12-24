@@ -1,3 +1,4 @@
+// 展示文案集中维护，key 必须与后端枚举字符串保持一致（AnomalyType / JobStatus / attempt state）。
 export const ANOMALY_LABELS = {
   missing_task: '缺失任务',
   collection_failed: '采集失败',
@@ -13,6 +14,7 @@ export const ANOMALY_LABELS = {
 
 export const ANOMALY_OPTIONS = Object.entries(ANOMALY_LABELS).map(([value, label]) => ({ value, label }))
 
+// 任务列表筛选使用；与后端 attempt state 的小写值对应。
 export const LATEST_STATE_OPTIONS = [
   { value: 'missing', label: '未执行' },
   { value: 'queued', label: '排队中' },
@@ -44,6 +46,7 @@ export const ANOMALY_STATUS_LABELS = {
   SUPERSEDED: '已被新版本取代',
 }
 
+// 未知 code 原样返回，保证后端新增异常类型时页面不会显示空白。
 export function anomalyLabel(code) {
   if (!code) return '—'
   return ANOMALY_LABELS[code] || code

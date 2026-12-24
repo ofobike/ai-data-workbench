@@ -9,6 +9,8 @@ import TaskListTable from '@/components/tasks/TaskListTable.vue'
 const route = useRoute()
 const refreshVersion = inject('refreshVersion', ref(0))
 
+// 筛选条件与分页参数放在同一个对象里，TaskFilterForm 通过 v-model 更新它，
+// 请求时直接展开为 /api/tasks 的查询参数。
 const dimensions = ref({ brands: [], assets: [], platforms: [], dates: [] })
 const result = ref(null)
 const loading = ref(false)
@@ -32,6 +34,8 @@ function defaultFilters() {
   }
 }
 
+// 支持从其他页面带 query 进入：只接受白名单字段，valid 仅允许 true/false，
+// 其余值回退默认条件，避免把非法查询透传给后端。
 function applyRouteQuery() {
   const query = route.query
   const next = defaultFilters()
@@ -54,6 +58,7 @@ async function loadTasks() {
   loading.value = true
   error.value = ''
   try {
+    // 复制当前筛选快照；valid 为空串时删除该参数，让后端按“全部”处理。
     const params = { ...filters.value }
     if (params.valid === '') delete params.valid
     const data = await getTasks(params)
@@ -68,6 +73,7 @@ async function loadTasks() {
   }
 }
 
+// 查询和重置都回到第 1 页；重置会同时清空业务条件、异常类型和关键字。
 async function search() {
   filters.value.page = 1
   await loadTasks()
@@ -78,6 +84,7 @@ async function reset() {
   await loadTasks()
 }
 
+// 分页由父组件修改 filters.page 后重新请求服务端；越界页码在请求前拦截。
 async function changePage(page) {
   if (loading.value) return
   const totalPages = result.value?.totalPages || 0

@@ -1,6 +1,8 @@
 <script setup>
 import { formatJson } from '@/utils/format'
 
+// 恢复必须存在 recovery_fixture，没有离线补采输入的任务直接禁用按钮。
+// incomingAnomalyId 来自巡检页跳转，用于把恢复动作和具体异常关联起来。
 defineProps({
   incomingAnomalyId: { type: String, default: '' },
   recoveryFixture: { type: Object, default: null },

@@ -2,6 +2,7 @@
 import MetricCard from '@/components/common/MetricCard.vue'
 import { formatRate } from '@/utils/format'
 
+// 总览 KPI 与 OverviewResponse 一一对应；提及率分母固定为有效完成数。
 defineProps({
   overview: { type: Object, required: true },
 })

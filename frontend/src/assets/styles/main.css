@@ -1,3 +1,4 @@
+/* 全局基础：保持最简样式，只保证工作台功能可读、可操作。 */
 :root {
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: #222;
@@ -13,6 +14,7 @@ body {
   margin: 0;
 }
 
+/* 顶部栏：品牌、导航与健康/导入操作区。 */
 .topbar {
   background: #fff;
   border-bottom: 1px solid #ddd;
@@ -61,6 +63,7 @@ body {
   margin: 0 auto;
 }
 
+/* 页面卡片与筛选表单。 */
 .card {
   background: #fff;
   border: 1px solid #ddd;
@@ -109,6 +112,7 @@ button:disabled {
   opacity: 0.6;
 }
 
+/* 指标卡与数据表格。 */
 .metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -166,6 +170,7 @@ pre {
   overflow: auto;
 }
 
+/* 状态标签与提示信息。 */
 .tag {
   display: inline-block;
   padding: 1px 5px;
@@ -226,6 +231,7 @@ pre {
   margin-top: 8px;
 }
 
+/* 详情/总览的双列布局和键值列表。 */
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));

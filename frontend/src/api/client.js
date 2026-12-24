@@ -1,3 +1,8 @@
+/**
+ * 统一 REST 请求客户端。
+ * 默认 API_BASE 为空：开发环境由 Vite 代理 /api，Docker 部署由 Nginx 代理 /api 到后端；
+ * 只有直连后端地址时才需要设置 VITE_API_BASE。
+ */
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
 
 function buildQuery(params = {}) {
@@ -40,6 +45,8 @@ export async function request(path, options = {}) {
     }
   }
 
+  // 后端统一返回 { code, message, data, traceId }；HTTP 状态码和业务 code 都要检查。
+  // 把 status/code/traceId 带到 Error 上，页面可以区分 404 空状态、409 冲突和一般错误。
   if (!response.ok || (payload && payload.code !== undefined && payload.code !== 0)) {
     const message = payload?.message || `请求失败（HTTP ${response.status}）`
     const trace = payload?.traceId ? `（traceId: ${payload.traceId}）` : ''
@@ -50,5 +57,6 @@ export async function request(path, options = {}) {
     throw error
   }
 
+  // 成功响应统一解包 data，组件层只接触业务 DTO；无 data 字段时保留原响应。
   return payload && Object.prototype.hasOwnProperty.call(payload, 'data') ? payload.data : payload
 }

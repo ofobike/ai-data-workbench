@@ -1,4 +1,5 @@
 <script setup>
+// 只展示总览接口返回的 OPEN 异常类型分布；完整明细和恢复入口在巡检页。
 defineProps({
   rows: { type: Array, default: () => [] },
 })

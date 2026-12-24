@@ -1,4 +1,6 @@
 <script setup>
+// 四个有效性标签对应后端 TaskFactService/EvidenceValidator 的统一口径，
+// 这里只展示结果和 issues，避免前端重新推导“有效完成”规则。
 defineProps({
   validity: { type: Object, required: true },
 })

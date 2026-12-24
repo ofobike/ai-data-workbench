@@ -3,6 +3,8 @@ import { RouterLink } from 'vue-router'
 import { anomalyLabel, anomalyStatusLabel } from '@/constants/labels'
 import { compactDetails, formatJson } from '@/utils/format'
 
+// 只有带 taskKey 且状态为 OPEN 的任务级异常提供“补采 / 恢复”入口；
+// 聚合快照级异常 taskKey 为空（检查 metric_snapshots），没有单任务恢复动作。
 defineProps({
   items: { type: Array, default: () => [] },
   busyAction: { type: String, default: '' },
@@ -50,10 +52,11 @@ const emit = defineEmits(['recover'])
           </td>
           <td>
             <div>{{ compactDetails(item.details) }}</div>
+            <!-- 表格摘要太长时，details 展开完整结构化证据（如 attempt/result/snapshot 差值） -->
             <details>
-              <summary>JSON</summary>
-              <pre>{{ formatJson(item.details) }}</pre>
-            </details>
+                <summary>JSON</summary>
+                <pre>{{ formatJson(item.details) }}</pre>
+              </details>
           </td>
           <td>
             {{ item.detectedAt || '—' }}

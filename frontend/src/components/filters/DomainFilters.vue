@@ -8,15 +8,19 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
+// assets 同时包含品牌和产品，产品筛选只展示非 brand 类型。
 const productAssets = computed(() =>
   (props.dimensions.assets || []).filter((asset) => asset.assetType !== 'brand'),
 )
 
+// 品牌变化时按 brandId 收敛产品选项；品牌筛选为空时展示全部产品。
 const filteredAssets = computed(() => {
   const brandId = props.modelValue.brandId
   return productAssets.value.filter((asset) => !brandId || asset.brandId === brandId)
 })
 
+// 不直接修改 props：每次变化 emit 一个新对象，父组件通过 v-model 持有筛选状态。
+// 切换品牌后如果当前选中的产品不属于新品牌，自动清空 assetId，避免提交非法组合。
 function updateField(key, value) {
   const next = { ...props.modelValue, [key]: value }
   if (key === 'brandId' && next.assetId) {

@@ -1,4 +1,6 @@
 <script setup>
+// 每个 capture 展示可追溯的原始回答与来源；重新解析只上抛事件，
+// busyAction 由父页面统一维护，保证同一时间只允许一个解析/恢复动作。
 defineProps({
   captures: { type: Array, default: () => [] },
   busyAction: { type: String, default: '' },

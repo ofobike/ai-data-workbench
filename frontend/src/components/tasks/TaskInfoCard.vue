@@ -1,6 +1,7 @@
 <script setup>
 import { anomalyLabel } from '@/constants/labels'
 
+// 展示任务定义、资产/意图、执行计数与当前 OPEN 异常；完整历史在下方独立卡片中。
 defineProps({
   detail: { type: Object, required: true },
 })

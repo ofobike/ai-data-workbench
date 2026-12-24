@@ -1,6 +1,8 @@
 <script setup>
 import { ANOMALY_OPTIONS } from '@/constants/labels'
 
+// 异常筛选在前端本地完成，避免只改筛选条件就重复运行巡检；
+// 父组件持有筛选状态，本组件按字段上抛更新事件。
 defineProps({
   status: { type: String, default: 'OPEN' },
   anomalyType: { type: String, default: '' },

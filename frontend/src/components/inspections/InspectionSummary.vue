@@ -3,6 +3,8 @@ import MetricCard from '@/components/common/MetricCard.vue'
 import { anomalyStatusLabel } from '@/constants/labels'
 import { formatJson } from '@/utils/format'
 
+// 指标和 summary JSON 都来自同一次后端巡检结果。
+// 注意 filteredCount 只是前端本地筛选后的条数，不改变后端 run.anomalyCount 总量。
 defineProps({
   run: { type: Object, required: true },
   filteredCount: { type: Number, default: 0 },

@@ -1,6 +1,7 @@
 <script setup>
 import { RouterLink } from 'vue-router'
 
+// 顶部栏只负责展示健康信息和上抛动作；导入/刷新请求由 App.vue → composable 处理。
 defineProps({
   health: { type: Object, default: null },
   healthError: { type: String, default: '' },

@@ -12,6 +12,7 @@ import { anomalyLabel } from '@/constants/labels'
 import { newIdempotencyKey } from '@/utils/idempotency'
 
 const refreshVersion = inject('refreshVersion', ref(0))
+// 恢复动作的 job 轮询也用统一的 composable 管理，页面卸载/刷新时自动取消。
 const { activeJob, wait: waitForTrackedJob, cancel: cancelJob, isDisposed } = useAsyncJob()
 
 const run = ref(null)
@@ -30,6 +31,8 @@ let disposed = false
 
 const anomalies = computed(() => run.value?.anomalies || [])
 
+// statusCounts 统计整次巡检的全部异常（用于和 run.anomalyCount 对照）；
+// filteredAnomalies 才是当前本地筛选条件命中的子集。
 const statusCounts = computed(() => {
   const counts = { OPEN: 0, RESOLVED: 0, SUPERSEDED: 0 }
   for (const item of anomalies.value) {
@@ -38,6 +41,8 @@ const statusCounts = computed(() => {
   return counts
 })
 
+// 状态/类型/关键字过滤全部在前端执行，不重新运行巡检；
+// 关键字同时检索 anomalyId、taskKey、类型和 details JSON，便于定位聚合异常。
 const filteredAnomalies = computed(() => {
   const needle = keyword.value.trim().toLowerCase()
   return anomalies.value.filter((item) => {
@@ -69,6 +74,7 @@ async function loadLatest() {
     }
   } catch (err) {
     if (disposed) return
+    // 404 表示数据库尚无巡检批次，属于正常的“未运行”空状态，不当作错误提示。
     if (err.status === 404) {
       run.value = null
       info.value = err.message || '尚未执行过巡检'
@@ -81,6 +87,8 @@ async function loadLatest() {
   }
 }
 
+// 巡检接口是同步返回 run + anomalies；成功后直接用返回结果替换页面数据。
+// running 状态防止重复点击产生多个巡检批次。
 async function runInspection() {
   if (running.value) return
   running.value = true
@@ -100,6 +108,8 @@ async function runInspection() {
   }
 }
 
+// 巡检表格的恢复：只处理有 taskKey 的任务级异常，并把 anomalyId 传给后端。
+// 等待 job 终态后重新拉取最新巡检，异常 RESOLVED 状态才会出现在页面上。
 async function recoverAnomaly(anomaly) {
   if (busyAction.value || !anomaly.taskKey) return
   const actionKey = anomaly.anomalyId
@@ -145,6 +155,7 @@ async function recoverAnomaly(anomaly) {
 
 onMounted(loadLatest)
 
+// seed 导入会清空巡检历史；取消旧恢复轮询后重新读取 latest（无数据时进入空状态提示）。
 watch(refreshVersion, () => {
   cancelJob()
   busyAction.value = ''

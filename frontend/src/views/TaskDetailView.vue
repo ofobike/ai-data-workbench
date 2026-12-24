@@ -17,6 +17,7 @@ import { newIdempotencyKey } from '@/utils/idempotency'
 
 const route = useRoute()
 const refreshVersion = inject('refreshVersion', ref(0))
+// 异步任务状态与轮询生命周期统一交给 composable：路由切换/刷新时取消旧轮询。
 const { activeJob, wait: waitForTrackedJob, cancel: cancelJob, isDisposed } = useAsyncJob()
 
 const detail = ref(null)
@@ -25,6 +26,7 @@ const error = ref('')
 const notice = ref('')
 const busyAction = ref('')
 
+// taskKey 是详情页主键（含 "|"），因此放在 query；anomalyId 仅用于恢复时关联巡检异常。
 const taskKey = computed(() => (typeof route.query.taskKey === 'string' ? route.query.taskKey : ''))
 const incomingAnomalyId = computed(() =>
   typeof route.query.anomalyId === 'string' ? route.query.anomalyId : '',
@@ -32,6 +34,8 @@ const incomingAnomalyId = computed(() =>
 
 let disposed = false
 
+// 没有 taskKey 属于无效入口，直接给页面提示而不发请求；
+// 请求结束前检查 disposed，避免离开页面后仍更新 detail/loading/error。
 async function loadDetail() {
   if (!taskKey.value) {
     detail.value = null
@@ -53,6 +57,9 @@ async function loadDetail() {
   }
 }
 
+// 统一等待异步任务到达终态：
+// - waitForTrackedJob 在路由切换/卸载时会返回 null，此时不再刷新详情；
+// - FAILED 只更新错误提示，但仍刷新详情，让 job 历史和 attempt 失败状态可见。
 async function trackJob(jobId, initialJob, { onDone = '异步任务完成', onFailed = '异步任务' } = {}) {
   const job = await waitForTrackedJob(jobId, { initialJob })
   if (!job) return null
@@ -65,6 +72,8 @@ async function trackJob(jobId, initialJob, { onDone = '异步任务完成', onFa
   return job
 }
 
+// 每个用户动作单独生成幂等键；busyAction 锁定并发的解析/恢复动作。
+// actionKey 用于 finally 中只清理本次动作，防止旧请求结束误清掉后续动作的 busy 状态。
 async function reanalyzeCapture(capture) {
   if (busyAction.value) return
   const actionKey = `reanalyze-${capture.captureId}`
@@ -89,6 +98,8 @@ async function reanalyzeCapture(capture) {
   }
 }
 
+// 补采恢复：把当前 route 的 anomalyId 传给后端；后端返回已有恢复动作时 reused=true，
+// 仍然等待/展示对应 job，保证重复点击不会创建新的 attempt。
 async function recoverTask() {
   if (busyAction.value) return
   const actionKey = 'recover'
@@ -125,6 +136,7 @@ async function recoverTask() {
   }
 }
 
+// 路由切换 taskKey 时清理上一任务的轮询和提示状态；immediate 保证进入详情页立即加载。
 watch(
   () => route.query.taskKey,
   () => {
@@ -137,6 +149,7 @@ watch(
   { immediate: true },
 )
 
+// seed 导入后刷新当前任务；取消可能在途的旧异步轮询，避免旧 job 状态回写。
 watch(refreshVersion, () => {
   cancelJob()
   busyAction.value = ''
