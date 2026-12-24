@@ -232,4 +232,5 @@ com.trendee.workbench
 
 - 已实现：MySQL + Flyway 迁移、MyBatis XML 数据访问（全量 SQL 注释）、seed 校验与批量幂等导入、总览/筛选/任务列表/详情、Mock/Live 分析器（LangChain4j）、异步重解析、巡检（10 类异常 + 聚合快照核对）、离线补采/恢复、前后状态与幂等、Logback 滚动日志、全链路请求 traceId（入站头/MDC/响应头/异步传播/请求摘要日志）、代码注释、`Dockerfile` + Docker Compose 一键部署（见根目录 `DEPLOY.md`）。
 - 根目录文档已补充：[README](../README.md)（操作步骤、环境变量、选型、Mock/Live、AI 使用说明）、[ARCHITECTURE.md](../ARCHITECTURE.md)（架构图与第 7 部分设计）。
-- 待实现：Vue 前端、Demo 视频、真实 Live 密钥演示（当前默认 Mock）、自动化测试。
+- 前端已完成：`frontend/`（Vue 3 + Vite），对接本后端全部 API，并通过 Dockerfile + Nginx 纳入 Compose 部署；运行说明见根目录 `README.md`。
+- 待实现：Demo 视频、真实 Live 密钥演示（当前默认 Mock）、自动化测试。

@@ -1,6 +1,6 @@
 # AI 数据采集与分析工作台
 
-一个用于笔试演示的 AI 数据采集、结构化分析、巡检与恢复工作台。当前已完成 **Spring Boot 后端 MVP**，Vue 3 前端、Demo 视频和自动化测试尚待完成。
+一个用于笔试演示的 AI 数据采集、结构化分析、巡检与恢复工作台。当前已完成 **Spring Boot 后端** 与 **Vue 3 前端**，Demo 视频、自动化测试和真实 Live 模型调用尚待完成。
 
 - GitHub：<https://github.com/ofobike/ai-data-workbench>
 - 详细需求拆解：[`spec/backend-spec.md`](spec/backend-spec.md)
@@ -15,13 +15,16 @@ ai-data-workbench/
 ├── ARCHITECTURE.md              # Mermaid 架构图 + 第 7 部分设计说明（≤2 页）
 ├── DEPLOY.md                    # Docker / Compose 部署步骤
 ├── deploy.sh                    # 一键构建、启动、健康检查、自动导入脚本
-├── docker-compose.yml           # 后端连接宿主机已有 MySQL
-├── docker-compose.full.yml      # 后端 + 独立 MySQL 的完整部署 override
+├── docker-compose.yml           # 前端 + 后端（连接宿主机已有 MySQL）
+├── docker-compose.full.yml      # 前端 + 后端 + 独立 MySQL 的完整部署 override
 ├── spec/backend-spec.md         # 需求拆解、口径、接口与验收清单
 ├── backend/                     # Spring Boot + MyBatis XML + Flyway + LangChain4j
 │   ├── Dockerfile               # 多阶段构建镜像
 │   └── .dockerignore
-├── frontend/                    # Vue 3 前端（待实现，当前为空）
+├── frontend/                    # Vue 3 + Vite 前端
+│   ├── Dockerfile               # Node 构建 + Nginx 运行
+│   ├── nginx.conf               # 静态资源与 /api 反向代理
+│   └── .dockerignore
 ├── data/seed-pack/              # 种子数据包及其拆分明细
 └── .gitignore
 ```
@@ -33,7 +36,7 @@ ai-data-workbench/
 - JDK **21**
 - Maven 3.9+
 - MySQL 8.x（本机 Docker 容器 `langchain4j-mysql`，镜像 `mysql:8.4`）
-- 前端后续需要 Node.js 20+ / npm（Vue 3 前端尚未实现）
+- Node.js 22+ / npm（Vue 3 前端）
 
 ### 2.2 准备 MySQL
 
@@ -111,9 +114,30 @@ curl 'http://localhost:8080/api/tasks?anomalyType=missing_task&size=2'
 
 基线结果：应有任务 `144`，有效完成 `100`，完成率 `0.6944`，整体提及率 `0.68`；首次巡检约 `62` 条发现（具体异常数量以当前库为准）。完整 API 列表见 [`backend/README.md`](backend/README.md)。
 
-### 2.6 启动前端（待完成）
+### 2.6 启动前端
 
-`frontend/` 目前为空。Vue 3 前端完成后会在此补充 `npm install` / `npm run dev` 命令；当前可先通过 Swagger/curl 或 HTTP 客户端验证后端 API。
+先启动后端（8080），再启动 Vite 开发服务器：
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+访问 <http://localhost:5173>。Vite 开发代理会把 `/api/**` 转发到 `http://localhost:8080`，可通过环境变量 `VITE_API_PROXY_TARGET` 调整后端地址：
+
+```bash
+VITE_API_PROXY_TARGET=http://localhost:8080 npm run dev
+```
+
+生产构建：
+
+```bash
+cd frontend
+npm run build
+```
+
+Docker 部署时由 Nginx 托管 `frontend/dist`，并把 `/api/` 反向代理到后端容器；见 [`DEPLOY.md`](DEPLOY.md)。
 
 ## 3. 环境变量示例
 
@@ -163,7 +187,7 @@ Windows PowerShell 可使用 `$env:SPRING_PROFILES_ACTIVE="dev"` 等写法；不
 | 异步 | Spring 线程池 + `analysis_jobs` 表 | 不引入 MQ 也能展示 QUEUED/RUNNING/SUCCEEDED/FAILED 状态与幂等 | 单 JVM 本地锁；多实例需要队列/租约改造 |
 | 日志/追踪 | Logback + MDC traceId | 请求、SQL、异步任务可串联；中文业务日志便于排查 | Tomcat/Hikari/MyBatis 等框架日志仍为英文 |
 | 配置 | Spring Profiles + 环境变量 | 简单明确，不引入配置中心 | 不使用 Nacos；多环境配置由 `application-{profile}.yml` 管理 |
-| 前端 | Vue 3 + Vite（计划） | 与团队常见的 Vue 技术栈一致 | 当前尚未实现，不能宣称已完成 |
+| 前端 | Vue 3 + Vite | 与团队常见的 Vue 技术栈一致，轻量、构建快 | 不引入 Element Plus 等 UI 库；样式保持最简，重点在功能 |
 
 不引入 Nacos、Redis、MQ、K8s 的理由：当前是 144 个逻辑任务的单实例 MVP，优先保证端到端可运行、数据正确和可恢复；10 万级扩展方案见 `ARCHITECTURE.md`，不提前做过度设计。
 
@@ -224,12 +248,13 @@ curl http://localhost:8080/api/health
 - 巡检与修复：10 类异常检测（缺失、采集失败、分析失败、超时/卡住、重复执行、无分析结果、无效证据、不支持引用、聚合快照不一致等），以及离线补采/恢复前后状态留痕。
 - 可靠性：异步 job 状态机、`Idempotency-Key`、数据库唯一约束、活跃 job 互斥、恢复后异常 `RESOLVED`。
 - 数据与工程：MySQL 8.x、MyBatis XML、Flyway 迁移、Logback 中文业务日志、请求/异步 traceId、中文校验提示、包分层。
-- 文档：根 README、`ARCHITECTURE.md`（架构图 + 第 7 部分设计）、`backend/README.md`、`spec/backend-spec.md`。
+- 前端：Vue 3 + Vite；总览与筛选、任务列表与详情、Mock/Live 状态展示、重新解析异步轮询、巡检、补采恢复、seed 一键导入、刷新后状态持久化。
+- Docker 部署：后端 Dockerfile、前端 Dockerfile + Nginx 代理、Docker Compose 已有 MySQL/full 两种模式、`deploy.sh` 一键脚本。
+- 文档：根 README、`ARCHITECTURE.md`（架构图 + 第 7 部分设计）、`DEPLOY.md`、`backend/README.md`、`spec/backend-spec.md`。
 
 ### 未完成 / 已知限制
 
-- **Vue 3 前端未实现**，`frontend/` 目前为空，浏览器交互尚未完成。
-- **Demo 视频未录制**，需要前端完成后再录 5–7 分钟浏览器操作视频。
+- **Demo 视频未录制**：前端已完成，可录制 5–7 分钟浏览器操作视频。
 - **真实 Live 模型调用未实测**：没有可用 key，当前默认 Mock；需要实际 key 才能验证 Live 端到端。
 - **自动化测试未补齐**：当前验证以人工/命令行为主；证据校验、异常规则、幂等并发、Flyway 迁移仍需固化为单元/集成测试。
 - **多实例部署未加固**：当前版本锁/job 创建锁是 JVM 本地锁，数据库唯一约束兜底；多实例需要分布式锁或数据库租约。
@@ -282,4 +307,4 @@ curl http://localhost:8080/api/health
 
 系统架构图（Mermaid）、10 万/天扩展、认证/授权/多租户/API 版本、T+2 完整性核对与幂等方案，统一放在根目录 [`ARCHITECTURE.md`](ARCHITECTURE.md)。
 
-核心链路摘要：`Vue 3（待实现） → REST API → Spring Boot Service → MyBatis XML → MySQL 8.4`；异步重解析/恢复通过线程池和 `analysis_jobs` 执行；AI 分析器可切换 Mock/Live；Flyway 启动自动迁移；Logback + MDC 贯穿 traceId。
+核心链路摘要：`Vue 3 → Vite/Nginx → REST API → Spring Boot Service → MyBatis XML → MySQL 8.4`；异步重解析/恢复通过线程池和 `analysis_jobs` 执行；AI 分析器可切换 Mock/Live；Flyway 启动自动迁移；Logback + MDC 贯穿 traceId。

@@ -3,11 +3,12 @@
 本项目提供：
 
 - `backend/Dockerfile`：多阶段构建，容器内使用 Maven + JDK 21 编译，运行时使用 JRE 21
-- `docker-compose.yml`：后端连接**宿主机已有 MySQL**（适合当前 Docker 中已运行 `langchain4j-mysql` 的场景）
+- `frontend/Dockerfile` + `frontend/nginx.conf`：Node 22 构建 Vue 静态产物，Nginx 提供页面并将 `/api/` 反向代理到后端
+- `docker-compose.yml`：前端 + 后端连接**宿主机已有 MySQL**（适合当前 Docker 中已运行 `langchain4j-mysql` 的场景）
 - `docker-compose.full.yml`：附加独立 MySQL 服务，适合全新环境一键启动
-- `deploy.sh`：先构建再启动，等待健康检查，并在空库时自动导入种子数据
+- `deploy.sh`：先构建再启动，等待后端/前端健康检查，并在空库时自动导入种子数据
 
-> 首次构建会下载 `maven:3.9.9-eclipse-temurin-21`、`eclipse-temurin:21-jre` 和 Maven 依赖，需要网络；后续有 Docker 缓存会快很多。
+> 首次构建会下载 `maven:3.9.9-eclipse-temurin-21`、`eclipse-temurin:21-jre`、`node:22-alpine`、`nginx:1.27-alpine`、Maven 依赖和 npm 依赖，需要网络；后续有 Docker 缓存会快很多。
 
 ## 1. 前置条件
 
@@ -61,17 +62,22 @@ docker compose up -d --build
 
 脚本会：
 
-1. 构建 `ai-data-workbench-backend:latest`
-2. 启动容器 `ai-data-workbench-backend`
-3. 通过 `host.docker.internal:3306` 连接宿主机 MySQL 的 `langchain4j` 库
+1. 构建 `ai-data-workbench-backend:latest` 和 `ai-data-workbench-frontend:latest`
+2. 启动容器 `ai-data-workbench-backend`、`ai-data-workbench-frontend`
+3. 后端通过 `host.docker.internal:3306` 连接宿主机 MySQL 的 `langchain4j` 库
 4. 轮询 `/api/health`，等待后端与 Flyway 完成启动
 5. 如果 `dataLoaded=false`，调用 `POST /api/admin/import-seed` 自动导入种子数据
-6. 输出健康检查和总览结果
+6. 检查前端页面可访问，输出健康检查和总览结果
 
-默认访问地址：<http://localhost:8080>。如果 8080 被占用，可设置宿主机端口：
+默认访问地址：
+
+- 前端：<http://localhost:5173>
+- 后端 API：<http://localhost:8080>
+
+如果端口被占用，可设置宿主机端口：
 
 ```bash
-SERVER_PORT=18080 bash deploy.sh
+SERVER_PORT=18080 FRONTEND_PORT=15173 bash deploy.sh
 ```
 
 Windows PowerShell 可直接用 Compose 命令启动：
@@ -105,22 +111,31 @@ docker compose -f docker-compose.yml -f docker-compose.full.yml up -d --build
 - 自动创建 MySQL 容器 `ai-data-workbench-mysql`（`mysql:8.4`）
 - 数据库名默认 `langchain4j`
 - 为避免与宿主机已有 MySQL 的 3306 冲突，MySQL 映射到宿主机 **3307**；后端容器通过内部网络连接 `mysql:3306`
+- 同时启动 Vue 前端容器（宿主端口默认 5173）
 - 数据保存在 Docker volume `mysql-data`
 - 后端启动后 Flyway 自动迁移，空库时自动导入种子数据
 
 如有端口冲突可覆盖：
 
 ```bash
-MYSQL_HOST_PORT=3308 SERVER_PORT=18080 bash deploy.sh full
+MYSQL_HOST_PORT=3308 SERVER_PORT=18080 FRONTEND_PORT=15173 bash deploy.sh full
 ```
 
 ## 4. 不使用 Compose 的 Dockerfile 手动构建/运行
 
-构建镜像（构建上下文是 `backend/`）：
+构建后端镜像（构建上下文是 `backend/`）：
 
 ```bash
 docker build -t ai-data-workbench-backend:latest ./backend
 ```
+
+构建前端镜像（构建上下文是 `frontend/`）：
+
+```bash
+docker build -t ai-data-workbench-frontend:latest ./frontend
+```
+
+前端容器通过 Nginx 把 `/api/` 代理到同一 Docker 网络中的 `backend:8080`，因此手动运行时需将后端容器命名为 `backend` 并与前端处于同一网络；更推荐直接使用 `docker compose`。
 
 连接宿主机已有 MySQL 启动：
 
@@ -158,6 +173,7 @@ MYSQL_PASSWORD=root
 
 # 宿主机端口
 SERVER_PORT=8080
+FRONTEND_PORT=5173
 
 # 默认 Mock；切 Live 时填写真实 key 并改成 live
 APP_ANALYSIS_MODE=mock
@@ -196,7 +212,9 @@ curl -s http://localhost:8080/api/health
 
 ## 6. 验证部署
 
-查看健康检查和总览：
+浏览器访问前端：<http://localhost:5173>。
+
+后端健康检查和总览：
 
 ```bash
 curl -s http://localhost:8080/api/health
@@ -219,10 +237,10 @@ curl -X POST http://localhost:8080/api/inspections
 
 ## 7. 日志、停止与重建
 
-查看后端日志：
+查看后端/前端日志：
 
 ```bash
-docker compose logs -f backend
+docker compose logs -f backend frontend
 ```
 
 查看容器状态：
@@ -259,13 +277,17 @@ docker compose up -d --build
    - `docker compose logs backend` 查看 Flyway/连接错误；
    - 首次使用需先创建 `langchain4j` 数据库。
 
-2. **8080 或 3307 端口被占用**
-   - 已有 MySQL 模式：`SERVER_PORT=18080 bash deploy.sh`
-   - full 模式：`SERVER_PORT=18080 MYSQL_HOST_PORT=3308 bash deploy.sh full`
+2. **8080、5173 或 3307 端口被占用**
+   - 已有 MySQL 模式：`SERVER_PORT=18080 FRONTEND_PORT=15173 bash deploy.sh`
+   - full 模式：`SERVER_PORT=18080 FRONTEND_PORT=15173 MYSQL_HOST_PORT=3308 bash deploy.sh full`
 
-3. **首次构建卡在下载 Maven/基础镜像**
-   - 检查 Docker 是否能访问镜像仓库和 Maven 中央仓库；
-   - 也可以先在本机 `cd backend && mvn clean -DskipTests package` 确认代码构建无误，再重试 Docker 构建。
+3. **首次构建卡在下载基础镜像 / 依赖**
+   - 检查 Docker 是否能访问镜像仓库、Maven 中央仓库和 npm registry；
+   - 也可以先在本机 `cd backend && mvn clean -DskipTests package`、`cd frontend && npm install && npm run build` 确认构建无误，再重试 Docker 构建。
+
+3.1 **前端页面打开但接口 502**
+   - Nginx 通过 `http://backend:8080` 反向代理，确认后端容器在同一 Compose 网络且健康检查通过；
+   - 查看 `docker compose logs backend frontend`。
 
 4. **已有数据库不想被清空**
    - `import-seed` 是显式幂等重置接口，只有手动调用才会清空业务/运行态表；
@@ -274,3 +296,4 @@ docker compose up -d --build
 5. **Windows 无法执行 `bash deploy.sh`**
    - 使用 Git Bash 执行，或直接使用 `docker compose up -d --build`；
    - PowerShell 中 `curl` 建议用 `curl.exe`。
+   - 前端地址默认 <http://localhost:5173>，如改了 `FRONTEND_PORT` 则以实际端口为准。

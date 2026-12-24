@@ -1,16 +1,16 @@
 # 系统架构与扩展设计
 
-本文控制在 2 页以内，对应笔试第 7 部分。当前已实现的是 Spring Boot + MySQL + MyBatis XML + Flyway + LangChain4j 后端；Vue 3 前端与 Demo 视频待完成。
+本文控制在 2 页以内，对应笔试第 7 部分。当前已实现 Spring Boot + MySQL + MyBatis XML + Flyway + LangChain4j 后端以及 Vue 3 前端；Demo 视频与自动化测试待完成。
 
 ## 1. 架构图
 
 ```mermaid
 flowchart LR
     subgraph Client[客户端]
-        Browser[浏览器] --> FE["Vue 3 前端（待实现）"]
+        Browser[浏览器] --> FE["Vue 3 + Vite 前端"]
     end
 
-    FE -->|"REST / JSON<br/>X-Trace-Id"| API[Spring Boot Controller / API 层]
+    FE -->|"REST / JSON<br/>X-Trace-Id"| API["Nginx / Vite 代理<br/>Spring Boot API 层"]
     API --> OF[Overview / TaskQuery Service]
     API --> JOB[AnalysisJob / Recovery Service]
     API --> INS[Inspection Service]

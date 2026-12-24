@@ -33,5 +33,17 @@ services:
     volumes:
       - backend-logs:/app/logs
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: ai-data-workbench-frontend:latest
+    container_name: ai-data-workbench-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
 volumes:
   backend-logs:

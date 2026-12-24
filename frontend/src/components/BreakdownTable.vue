@@ -1,0 +1,37 @@
+<script setup>
+import { formatRate } from '../labels'
+
+defineProps({
+  title: { type: String, required: true },
+  rows: { type: Array, default: () => [] },
+})
+</script>
+
+<template>
+  <div class="card">
+    <h3>{{ title }}</h3>
+    <div v-if="!rows.length" class="muted">暂无数据</div>
+    <table v-else>
+      <thead>
+        <tr>
+          <th>维度</th>
+          <th>应有任务</th>
+          <th>有效完成</th>
+          <th>完成率</th>
+          <th>提及数</th>
+          <th>提及率</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in rows" :key="row.key">
+          <td>{{ row.label || row.key }}</td>
+          <td>{{ row.expectedTasks }}</td>
+          <td>{{ row.validCompleted }}</td>
+          <td>{{ formatRate(row.completionRate) }}</td>
+          <td>{{ row.mentionedCount }}</td>
+          <td>{{ formatRate(row.mentionRate) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>

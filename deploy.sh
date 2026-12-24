@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 
 MODE="${1:-existing}"
 PORT="${SERVER_PORT:-8080}"
+FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 COMPOSE_ARGS=(-f docker-compose.yml)
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -59,4 +60,20 @@ echo
 echo "总览："
 curl -fsS "http://localhost:${PORT}/api/overview"
 echo
-echo "部署完成。查看日志：docker compose ${COMPOSE_ARGS[*]} logs -f backend"
+echo "等待前端 http://localhost:${FRONTEND_PORT}/ ..."
+FRONTEND_OK=""
+for _ in $(seq 1 30); do
+  if curl -fsS "http://localhost:${FRONTEND_PORT}/" >/dev/null 2>&1; then
+    FRONTEND_OK=1
+    break
+  fi
+  sleep 1
+done
+if [ -z "$FRONTEND_OK" ]; then
+  echo "前端未在预期时间内启动，最近日志如下：" >&2
+  docker compose "${COMPOSE_ARGS[@]}" logs --tail=80 frontend >&2 || true
+  exit 1
+fi
+echo "后端：http://localhost:${PORT}"
+echo "前端：http://localhost:${FRONTEND_PORT}"
+echo "部署完成。查看日志：docker compose ${COMPOSE_ARGS[*]} logs -f backend frontend"
