@@ -1,6 +1,5 @@
 package com.trendee.workbench.model;
 
-/** analysis_jobs 表行模型：异步解析/恢复任务的状态、幂等键与错误信息。 */
 public record AnalysisJobRow(
         String jobId,
         String jobType,

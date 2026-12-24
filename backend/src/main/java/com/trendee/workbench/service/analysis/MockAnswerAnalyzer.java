@@ -7,10 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Deterministic offline analyzer. It never reads seed analysis results; every output is derived
- * from the supplied raw answer and source URL so Mock runs remain reproducible and traceable.
- */
+// 离线规则分析器，只根据本次 rawAnswer/sourceUrl 推导，不读取 seed 里的分析结果。
 public class MockAnswerAnalyzer implements AnswerAnalyzer {
 
     private static final String MODEL_NAME = "mock-rule-v1";
@@ -31,14 +28,10 @@ public class MockAnswerAnalyzer implements AnswerAnalyzer {
         return MODEL_NAME;
     }
 
-    /**
-     * 规则解析：只根据本次 raw_answer/source_url 推导字段。
-     * 提及判定 = asset_name 或 brand_name 出现在原文；evidence 取包含实体的原文行（或首句），
-     * 引用默认使用 source_url，因此 Mock 结果也能通过证据/引用校验。
-     */
+    // 判断是否提及、截取一段原文作为证据，引用只用 sourceUrl，保证能通过 EvidenceValidator。
     @Override
     public AnalysisDraft analyze(AnalysisInput input) {
-        // 1. 准备输入，判断 asset_name / brand_name 是否出现在原始回答中
+        // 1. 先看原文有没有提 asset_name 或 brand_name
         String raw = input.rawAnswer() == null ? "" : input.rawAnswer();
         String assetName = trimToNull(input.assetName());
         String brandName = trimToNull(input.brandName());
@@ -51,7 +44,7 @@ public class MockAnswerAnalyzer implements AnswerAnalyzer {
         }
         boolean mentioned = matchedEntity != null;
 
-        // 2. 从原文截取可回溯证据，并判断推荐倾向与情感
+        // 2. 截证据，顺便推断推荐/情感
         String evidenceText = pickEvidence(raw, matchedEntity);
         boolean recommended = mentioned && containsAny(raw,
                 "推荐", "值得", "候选", "可参考", "优先", "建议选择", "适合");
@@ -66,7 +59,7 @@ public class MockAnswerAnalyzer implements AnswerAnalyzer {
             sentiment = "neutral";
         }
 
-        // 3. 引用只允许使用 source_url，同时生成风险标记
+        // 3. 引用只放 sourceUrl，按关键词补风险标记
         List<String> citations = new ArrayList<>();
         if (input.sourceUrl() != null && !input.sourceUrl().isBlank()) {
             citations.add(input.sourceUrl());
@@ -82,7 +75,7 @@ public class MockAnswerAnalyzer implements AnswerAnalyzer {
             riskFlags.add("prompt_injection_suspected");
         }
 
-        // 4. 生成中文摘要并组装结构化草稿
+        // 4. 拼摘要和草稿
         String target = matchedEntity != null ? matchedEntity
                 : assetName != null ? assetName : brandName != null ? brandName : "目标实体";
         String summary = mentioned

@@ -5,16 +5,12 @@ import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import java.util.List;
 
-/**
- * 种子数据行模型，与 seed_all.json 的 snake_case 字段一一对应。
- * 这些 record 只用于导入/查询，不会直接作为 REST 响应（避免泄露 snake_case 与内部字段）。
- */
+// seed_all.json 的行模型，字段与 JSON snake_case 一一对应，仅用于导入和查询。
 public final class SeedModels {
 
     private SeedModels() {
     }
 
-    /** seed_all.json 顶层结构，包含 9 张种子表。 */
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record SeedData(
             List<ConnectorRow> connectors,
@@ -28,7 +24,6 @@ public final class SeedModels {
             List<RecoveryFixtureRow> recoveryFixtures) {
     }
 
-    /** 采集源配置；本题全部为 offline_fixture 离线回放。 */
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record ConnectorRow(
             String connectorId,
@@ -42,7 +37,6 @@ public final class SeedModels {
             String note) {
     }
 
-    /** 监测资产：3 个品牌 + 9 个产品，品牌与产品通过 brand_id 关联。 */
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record AssetRow(
             String assetId,
@@ -57,7 +51,6 @@ public final class SeedModels {
             String tenantId) {
     }
 
-    /** 用户意图：与资产关联的提问、场景和语言。 */
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record IntentRow(
             String intentId,
@@ -68,7 +61,7 @@ public final class SeedModels {
             String language) {
     }
 
-    /** 应有任务：task_key = asset_id|platform|business_date，是业务唯一键。 */
+    // task_key = asset_id|platform|business_date。
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record ExpectedTaskRow(
             String taskKey,
@@ -83,7 +76,7 @@ public final class SeedModels {
             String priority) {
     }
 
-    /** 执行尝试：attempt_id 是执行主键，同一 task_key 可以有多条 attempt_no。 */
+    // 同一 task_key 可以有多次 attempt，attempt_id 是行主键，attempt_no 才用于判断第几次。
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record TaskAttemptRow(
             String attemptId,
@@ -98,7 +91,7 @@ public final class SeedModels {
             String sourceMode) {
     }
 
-    /** 原始回答采集记录：evidence_text 必须能从这里 raw_answer 中找到。 */
+    // raw_answer 是证据校验的原文来源。
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record CollectionRecordRow(
             String captureId,
@@ -116,7 +109,7 @@ public final class SeedModels {
             Boolean payloadValid) {
     }
 
-    /** 结构化分析结果：按 task_key + result_version 唯一，版本最大者才参与有效完成判定。 */
+    // (task_key, result_version) 唯一，最新版本才参与有效完成判定。
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record AnalysisResultRow(
             String resultId,
@@ -135,7 +128,7 @@ public final class SeedModels {
             Integer resultVersion) {
     }
 
-    /** 预置聚合快照；reported_mention_rate 在种子 JSON 中可能为空字符串，由 FlexibleDoubleDeserializer 处理。 */
+    // reported_mention_rate 在种子 JSON 里可能是空字符串，由自定义 Deserializer 转成 null。
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record MetricSnapshotRow(
             String brandId,
@@ -147,7 +140,7 @@ public final class SeedModels {
             String generatedAt) {
     }
 
-    /** 离线补采输入：仅用于模拟恢复，不代表第三方平台真实结果。 */
+    // 离线补采用的模拟回答，不是真实平台数据。
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     public record RecoveryFixtureRow(
             String taskKey,

@@ -8,10 +8,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-/**
- * 启动后输出关键运行信息（profile、分析模式、模型名、日志目录），
- * 便于确认当前运行环境，同时不泄露数据库密码与 API Key。
- */
+// 启动时打印 profile、分析模式、模型和日志目录，不打印密码/API Key。
 @Component
 public class StartupReporter implements ApplicationRunner {
 

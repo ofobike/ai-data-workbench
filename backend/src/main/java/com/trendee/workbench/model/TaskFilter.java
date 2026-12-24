@@ -1,6 +1,6 @@
 package com.trendee.workbench.model;
 
-/** 总览与任务列表的统一筛选条件；normalized() 负责去除首尾空格并把空串转为 null。 */
+// 总览和列表共用的筛选条件；normalized() 会 trim 并把空串转成 null。
 public record TaskFilter(
         String brandId,
         String assetId,

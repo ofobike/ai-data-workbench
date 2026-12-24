@@ -10,10 +10,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/**
- * 可选启动任务：APP_AUTO_IMPORT=true 且库中无 expected_tasks 时自动导入内置 seed。
- * 默认关闭，仍保留管理员接口 POST /api/admin/import-seed 供页面一键触发。
- */
+// APP_AUTO_IMPORT=true 且库里没有 expected_tasks 时自动导入 seed；默认关闭。
 @Component
 @ConditionalOnProperty(prefix = "app", name = "auto-import", havingValue = "true")
 public class SeedAutoImportRunner implements ApplicationRunner {

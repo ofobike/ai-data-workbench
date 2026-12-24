@@ -13,11 +13,8 @@ import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/**
- * 分析结果落库器：统一执行“调用分析器 → 校验草稿 → 分配下一个 result_version → 插入结果”。
- * versionLock 防止同一 JVM 内两个异步任务同时为同一 task 分配相同版本号；
- * 数据库唯一键 uk_result_task_version 作为最终幂等防线。
- */
+// 分析结果落库：调分析器 -> 校验 -> 分配下一个版本号 -> insert。
+// versionLock 只保护单 JVM，跨实例靠 uk_result_task_version 唯一键兜底。
 @Component
 public class AnalysisResultWriter {
 
@@ -33,18 +30,16 @@ public class AnalysisResultWriter {
         this.taskMutationMapper = taskMutationMapper;
     }
 
-    /**
-     * 执行分析并写入新版本结果。校验失败会抛出 AnalysisException，由调用方把 job/attempt 标记为失败。
-     */
+    // 校验失败抛 AnalysisException，由 job/recovery 记失败。
     public String analyzeAndPersist(AnalysisInput input, CollectionRecordRow capture) {
-        // 1. 调用 Mock/Live 分析器生成结构化草稿
+        // 1. 调 Mock/Live 分析器
         AnalysisDraft draft = analyzer.analyze(input);
-        // 2. 校验证据可追溯性与引用来源，失败抛异常由 job 落库 FAILED
+        // 2. 校验草稿
         ValidationResult validation = evidenceValidator.validateDraft(draft, capture.rawAnswer(), capture.sourceUrl());
         if (!validation.validResult()) {
             throw new AnalysisException("分析结果校验失败：" + String.join(",", validation.issues()));
         }
-        // 3. 取 max(result_version)+1 与插入必须原子化，避免并发写出重复业务结果
+        // 3. 取版本号后立刻插入，中间不能放别的写入
         synchronized (versionLock) {
             int version = taskMutationMapper.nextResultVersion(input.taskKey());
             String resultId = newResultId();

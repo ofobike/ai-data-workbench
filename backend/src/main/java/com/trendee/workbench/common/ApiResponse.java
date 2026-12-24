@@ -2,10 +2,7 @@ package com.trendee.workbench.common;
 
 import org.slf4j.MDC;
 
-/**
- * 所有 REST 接口统一的响应包装：code=0 表示成功，非 0 表示业务/系统错误。
- * traceId 与日志 MDC 中的 traceId 一致，便于从响应定位日志。
- */
+// 统一响应体：code=0 成功；traceId 和日志 MDC 里的一致。
 public record ApiResponse<T>(int code, String message, T data, String traceId) {
 
     public static <T> ApiResponse<T> ok(T data) {

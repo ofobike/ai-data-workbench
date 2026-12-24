@@ -6,10 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-/**
- * 异步任务线程池配置。
- * 重新解析与异常恢复共用 analysisExecutor；有界队列避免重复点击无限堆积。
- */
+// 重新解析和恢复共用这个线程池，队列有界，满了由调用线程自己执行。
 @Configuration
 public class AsyncConfig {
 
@@ -17,7 +14,7 @@ public class AsyncConfig {
 
     @Bean(name = ANALYSIS_EXECUTOR)
     public ThreadPoolTaskExecutor analysisExecutor() {
-        // 2~4 个工作线程足以支撑 Demo 量级；队列满时由调用线程执行，避免直接拒绝丢失恢复请求
+        // Demo 量级 2~4 个线程够用；队列满时走调用线程，不直接丢任务
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
         executor.setMaxPoolSize(4);
@@ -26,7 +23,7 @@ public class AsyncConfig {
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(30);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
-        // 把提交线程的 traceId 传递到异步执行线程，reparse/recovery 日志可与触发它们的请求串联
+        // 异步线程继承提交请求的 traceId，reparse/recovery 日志能和原请求串起来
         executor.setTaskDecorator(new MdcTaskDecorator());
         executor.initialize();
         return executor;

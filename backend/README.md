@@ -223,10 +223,10 @@ com.trendee.workbench
 └── dto/         ApiDtos
 ```
 
-- 关键类/方法均有中文 Javadoc 或行内注释说明业务口径、状态机、幂等与校验规则。
-- Service 关键方法内部使用编号注释（`// 1. ...`、`// 2. ...`）标注执行步骤，例如种子导入、总览计算、任务查询、证据校验、巡检、异步重解析、恢复流程。
-- Mapper 接口每个方法、Mapper XML 每个 resultMap / SQL 片段 / 增删改查语句均有中文注释；Flyway V1 迁移脚本、`application*.yml`、`logback-spring.xml` 均带说明。
-- 新增/修改逻辑后请保持注释与实现同步。
+- 注释只写业务口径、状态机、幂等、证据校验、线程池取消等非显而易见的逻辑；DTO、Controller、Mapper 方法名能说明清楚的就不再重复写 Javadoc。
+- Service 里的复杂流程保留 `// 1. ...`、`// 2. ...` 步骤注释，比如种子导入、巡检、异步重解析和恢复；普通方法只留关键说明。
+- Mapper XML 保留关键 resultMap / 复杂 SQL / CAS / 生成列相关注释；Flyway V1、`application*.yml`、`logback-spring.xml` 保留必要配置说明。
+- 改动逻辑时顺手同步注释，避免把实现细节写成过期的说明。
 
 ## 11. 当前进度
 

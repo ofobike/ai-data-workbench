@@ -1,6 +1,6 @@
 package com.trendee.workbench.model;
 
-/** 异步 job 状态机：QUEUED → RUNNING → SUCCEEDED / FAILED；isActive 用于幂等互斥判断。 */
+// QUEUED/RUNNING 是活跃状态，幂等互斥只针对这两种状态。
 public enum JobStatus {
     QUEUED,
     RUNNING,

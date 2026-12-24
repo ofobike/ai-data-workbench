@@ -18,10 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * 种子导入服务：读取 seed_all.json、执行校验、在单事务中通过 MyBatis Mapper 清空并写入全部种子表。
- * synchronized + 事务保证并发点击导入时不交错写数据。
- */
+// 导入 seed_all.json：先校验，再在单事务里清空并重写业务表；synchronized 防止并发导入交替写。
 @Service
 public class SeedImportService {
 
@@ -49,10 +46,7 @@ public class SeedImportService {
         this.appProperties = appProperties;
     }
 
-    /**
-     * 一键导入。先完整反序列化并校验，再开启事务重置写入；
-     * 校验失败不会触碰已有数据库内容，重复调用结果一致。
-     */
+    // 校验失败不会改库；先清空再写入，重复调用结果一致。
     public synchronized ImportResult importSeed() {
         // 1. 读取并反序列化种子 JSON
         long started = System.currentTimeMillis();
@@ -72,7 +66,7 @@ public class SeedImportService {
         return new ImportResult("IMPORTED", durationMs, counts, expectedTasks, expectedTasks > 0);
     }
 
-    /** 按外键依赖逆序清空种子表与巡检/job/恢复等运行态表，SQL 位于 SeedMapper.xml。 */
+    // 删除顺序和建表的外键依赖相反，SQL 在 SeedMapper.xml。
     private void clearRuntimeAndSeedData() {
         seedMapper.deleteInspectionAnomalies();
         seedMapper.deleteInspectionRuns();
@@ -89,7 +83,7 @@ public class SeedImportService {
         seedMapper.deleteConnectors();
     }
 
-    /** 按外键依赖顺序批量写入 9 张种子表；空集合跳过 foreach 批量 INSERT。 */
+    // 空集合直接跳过，避免 foreach 拼出不完整的 INSERT。
     private void insertSeedData(SeedData data) {
         if (!data.connectors().isEmpty()) {
             seedMapper.insertConnectors(data.connectors());
@@ -120,7 +114,7 @@ public class SeedImportService {
         }
     }
 
-    /** 返回 9 张种子表的最新行数，用于导入结果与 manifest 对照。 */
+    // 导入结果里的表行数，演示时用于和 manifest 对一下。
     private Map<String, Integer> counts() {
         Map<String, Integer> counts = new LinkedHashMap<>();
         counts.put("connectors", seedMapper.countConnectors());
@@ -135,7 +129,7 @@ public class SeedImportService {
         return counts;
     }
 
-    /** 从 classpath 或 file 路径读取种子 JSON；解析失败转为 400 业务异常。 */
+    // 支持 classpath:/file: 路径，读不到或解析失败统一转 400。
     private SeedData loadSeed() {
         String seedPath = appProperties.getSeedPath();
         Resource resource = resourceLoader.getResource(seedPath);

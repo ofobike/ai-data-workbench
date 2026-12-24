@@ -4,10 +4,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/**
- * 开发环境跨域配置，允许本地 Vue/Vite 前端访问 /api/**。
- * 生产环境应把 allowedOriginPatterns 收紧为具体域名，并结合统一认证使用。
- */
+// 本地开发 CORS，允许 Vue/Vite 访问 /api/**；正式环境记得把 allowedOriginPatterns 收紧。
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 

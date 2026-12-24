@@ -26,11 +26,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
-/**
- * 重新解析任务服务。
- * 提交流程：参数与幂等检查 → 插入 analysis_jobs(QUEUED) → 线程池异步执行；
- * 后台流程：CAS QUEUED→RUNNING → 调用 analyzer/校验 → 写入新 result_version → SUCCEEDED/FAILED。
- */
+// 重新解析：提交时写 QUEUED job，线程池异步执行，状态靠 job 表轮询。
 @Service
 public class AnalysisJobService {
 
@@ -57,14 +53,12 @@ public class AnalysisJobService {
         this.analysisExecutor = analysisExecutor;
     }
 
-    /**
-     * 提交重新解析。幂等优先级：Idempotency-Key 重放 > 同一 capture 活跃 job > 新建 job。
-     * 不同 capture 复用同一个 Idempotency-Key 会返回 400，避免误返回别的任务结果。
-     */
+    // 幂等顺序：Idempotency-Key -> 同 capture 活跃 job -> 新建。
+    // 同一个 key 用到别的 capture 上会返回 400。
     public ReanalyzeResponse startReparse(String captureId, String rawRequestId) {
         String requestId = normalizeRequestId(rawRequestId);
         synchronized (jobCreationLock) {
-            // 1. 幂等键重放：同 key 且同 capture 时直接返回原 job
+            // 1. 同 key 且同 capture，直接返回原 job
             if (requestId != null) {
                 Optional<AnalysisJobRow> existingByRequest = jobMapper.findByRequestId(requestId);
                 if (existingByRequest.isPresent()) {
@@ -75,18 +69,18 @@ public class AnalysisJobService {
                     return new ReanalyzeResponse(viewMapper.jobView(existing), true);
                 }
             }
-            // 2. 加载 capture 与事实索引，capture 不存在返回 404
+            // 2. 加载 capture，不存在就 404
             TaskFactIndex index = taskFactService.loadIndex();
             CollectionRecordRow capture = index.capturesById().get(captureId);
             if (capture == null) {
                 throw new NotFoundException("capture 不存在：" + captureId);
             }
-            // 3. 同一 capture 已有 QUEUED/RUNNING job 时返回原 job，防止并发重复解析
+            // 3. 这个 capture 已有活跃 job，直接复用
             Optional<AnalysisJobRow> activeJob = jobMapper.findActiveReparseJob(captureId);
             if (activeJob.isPresent()) {
                 return new ReanalyzeResponse(viewMapper.jobView(activeJob.get()), true);
             }
-            // 4. 写入 QUEUED job 并提交线程池异步执行
+            // 4. 写 QUEUED job 并丢给线程池
             String now = TimeUtil.now();
             AnalysisMode mode = analysisResultWriter.analyzer().mode();
             AnalysisJobRow job = new AnalysisJobRow(
@@ -109,20 +103,16 @@ public class AnalysisJobService {
         }
     }
 
-    /** 查询异步任务状态，job 不存在返回 404。 */
     public JobView getJob(String jobId) {
         AnalysisJobRow row = jobMapper.findJob(jobId)
                 .orElseThrow(() -> new NotFoundException("异步任务不存在：" + jobId));
         return viewMapper.jobView(row);
     }
 
-    /**
-     * 异步执行体：任何异常都落库为 FAILED + error_message，不把失败结果写成有效 analysis_results。
-     * 即使 markJobRunning 返回 0（被其他线程处理）也会直接退出，防止同一 job 重复执行。
-     */
+    // 异步执行：任何异常都落 FAILED + error_message，不能写有效 analysis_results。
     private void runReparseJob(String jobId) {
         try {
-            // 1. CAS 抢占 job：只有 QUEUED 能进入 RUNNING，返回 0 表示被其他线程处理
+            // 1. CAS 抢 job，返回 0 说明已经被别的线程处理了
             int claimed = jobMapper.markJobRunning(jobId, TimeUtil.now());
             if (claimed == 0) {
                 return;
@@ -130,7 +120,7 @@ public class AnalysisJobService {
             AnalysisJobRow job = jobMapper.findJob(jobId)
                     .orElseThrow(() -> new AnalysisException("任务记录不存在：" + jobId));
             log.info("重新解析任务 {} 开始：taskKey={}，captureId={}", jobId, job.taskKey(), job.captureId());
-            // 2. 加载任务、资产、原始回答，构造只读分析输入
+            // 2. 加载任务、资产和原始回答
             TaskFactIndex index = taskFactService.loadIndex();
             CollectionRecordRow capture = index.capturesById().get(job.captureId());
             if (capture == null) {
@@ -148,9 +138,9 @@ public class AnalysisJobService {
                     task.question(),
                     capture.rawAnswer(),
                     capture.sourceUrl());
-            // 3. 调用分析器、校验证据并写入新的 result_version
+            // 3. 调分析器 -> 校验 -> 写新版本
             String resultId = analysisResultWriter.analyzeAndPersist(input, capture);
-            // 4. 成功回写 SUCCEEDED；异常统一落库 FAILED 与错误原因，不产生有效结果
+            // 4. 回写 SUCCEEDED
             jobMapper.markJobSucceeded(jobId, resultId, TimeUtil.now());
             log.info("重新解析任务 {} 成功：taskKey={}，resultId={}", jobId, job.taskKey(), resultId);
         } catch (Exception ex) {

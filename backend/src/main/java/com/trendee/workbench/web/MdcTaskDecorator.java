@@ -5,11 +5,7 @@ import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.core.task.TaskDecorator;
 
-/**
- * 线程池任务装饰器：把提交任务线程的 MDC 上下文（traceId）复制到异步执行线程。
- * 这样 HTTP 请求触发的 reparse / recovery 异步日志仍带同一个 traceId，可与请求日志串联。
- * 如果提交线程本身没有 traceId（例如启动阶段），则生成一个 async- 前缀的独立 traceId。
- */
+// 把提交线程的 MDC(traceId) 复制到线程池线程；没有就生成 async- 前缀的 id。
 public class MdcTaskDecorator implements TaskDecorator {
 
     @Override

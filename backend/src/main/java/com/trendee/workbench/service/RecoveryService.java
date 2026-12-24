@@ -35,10 +35,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
-/**
- * 异常恢复服务：从 recovery_fixtures 读取离线回答，模拟一次补采 + 分析 + 落库的完整流程。
- * 状态落库：analysis_jobs 记录异步阶段，recovery_actions 记录 before/after 快照与最终结果。
- */
+// 用 recovery_fixtures 模拟一次补采+分析；job 状态写 analysis_jobs，前后状态写 recovery_actions。
 @Service
 public class RecoveryService {
 
@@ -72,17 +69,12 @@ public class RecoveryService {
         this.analysisExecutor = analysisExecutor;
     }
 
-    /**
-     * 提交恢复任务。幂等保护：
-     * 1) 相同 Idempotency-Key 返回原 job/action；
-     * 2) 同 task 已有活跃恢复 job 返回原 job；
-     * 3) 任务已有效完成且存在历史恢复动作时直接返回原动作，不再新增 attempt。
-     * 恢复前会生成 before 状态快照，任务必须存在 recovery_fixtures 输入。
-     */
+    // 幂等顺序：同 Idempotency-Key -> 同 task 活跃 job -> 已完成任务的历史恢复。
+    // 命中都直接返回已有动作，不再新增 attempt。
     public RecoveryStartResponse startRecovery(String taskKey, String rawAnomalyId, String rawRequestId) {
         synchronized (jobCreationLock) {
             String requestId = normalizeRequestId(rawRequestId);
-            // 1. 幂等键重放：同 key 且同 task 时直接返回原 job/action
+            // 1. 同 key 且同 task，返回原 job/action
             if (requestId != null) {
                 Optional<AnalysisJobRow> existingByRequest = jobMapper.findByRequestId(requestId);
                 if (existingByRequest.isPresent()) {
@@ -101,7 +93,7 @@ public class RecoveryService {
                 }
             }
 
-            // 2. 加载任务评估与 recovery_fixture，缺失输入则拒绝恢复
+            // 2. 没 fixture 就没法离线补采
             TaskFactIndex index = taskFactService.loadIndex();
             TaskEvaluation evaluation = taskFactService.requireEvaluation(taskKey, index);
             RecoveryFixtureRow fixture = index.recoveryByTask().get(taskKey);
@@ -109,7 +101,7 @@ public class RecoveryService {
                 throw new BadRequestException("该任务没有可用的离线补采数据（recovery_fixture）：" + taskKey);
             }
 
-            // 3. 同一 task 已有活跃恢复 job 时返回原 job
+            // 3. 已有活跃恢复 job，直接复用
             Optional<AnalysisJobRow> activeJob = jobMapper.findActiveRecoveryJob(taskKey);
             if (activeJob.isPresent()) {
                 AnalysisJobRow job = activeJob.get();
@@ -123,7 +115,7 @@ public class RecoveryService {
                         true);
             }
 
-            // 4. 任务已有效完成：有历史恢复动作则返回原记录，否则提示无需恢复
+            // 4. 已经有效完成：有恢复记录就复用，没有就报错，避免重复改数据
             if (evaluation.validCompleted()) {
                 Optional<RecoveryActionRow> latestAction = jobMapper.findRecoveryActionsByTask(taskKey).stream().findFirst();
                 if (latestAction.isPresent()) {
@@ -137,7 +129,7 @@ public class RecoveryService {
                 throw new BadRequestException("任务已是有效完成状态，无需重复恢复：" + taskKey);
             }
 
-            // 5. 生成 before 快照，创建 QUEUED job 与 recovery_action 并提交线程池异步执行
+            // 5. 记 before 快照和 QUEUED 记录，异步执行
             String anomalyId = resolveAnomalyId(taskKey, rawAnomalyId);
             String now = TimeUtil.now();
             String jobId = newJobId();
@@ -178,24 +170,19 @@ public class RecoveryService {
         }
     }
 
-    /** 查询恢复动作前后状态快照，action 不存在返回 404。 */
     public RecoveryActionView getAction(String actionId) {
         RecoveryActionRow action = jobMapper.findRecoveryAction(actionId)
                 .orElseThrow(() -> new NotFoundException("恢复动作不存在：" + actionId));
         return viewMapper.recoveryActionView(action);
     }
 
-    /**
-     * 异步补采/分析执行体：
-     * attempt: queued → running → completed / (collection_failed|analysis_failed)；
-     * 先插入 capture 再调用分析器，成功后写 after 快照并把最近巡检对应 OPEN 异常标记 RESOLVED。
-     * 任一步失败都保留失败状态与错误信息，且不把恢复任务误标为成功。
-     */
+    // 异步恢复：attempt 走 queued -> running -> completed/failed；
+    // 失败按阶段写 collection_failed/analysis_failed 和 errorCode。
     private void runRecoveryJob(String jobId, String actionId, String taskKey, RecoveryFixtureRow fixture) {
         AtomicReference<String> attemptIdRef = new AtomicReference<>();
         String stage = "COLLECTION";
         try {
-            // 1. CAS 抢占 job，并把恢复动作标记为 RUNNING
+            // 1. CAS 抢 job 并开始 recovery action
             int claimed = jobMapper.markJobRunning(jobId, TimeUtil.now());
             if (claimed == 0) {
                 return;
@@ -203,7 +190,7 @@ public class RecoveryService {
             jobMapper.markRecoveryActionRunning(actionId, "恢复已开始");
             log.info("恢复动作 {} 开始：taskKey={}，jobId={}", actionId, taskKey, jobId);
 
-            // 2. 加载任务上下文，计算下一个 attempt_no/retry_count 并记录 queued → running
+            // 2. 取下一个 attempt_no/retry_count，插 attempt
             TaskFactIndex index = taskFactService.loadIndex();
             ExpectedTaskRow task = index.expectedByKey().get(taskKey);
             if (task == null) {
@@ -244,7 +231,7 @@ public class RecoveryService {
                     now,
                     200,
                     true);
-            // 3. 写入离线补采记录，然后进入分析阶段
+            // 3. 插离线采集记录
             taskMutationMapper.insertCapture(capture);
             stage = "ANALYSIS";
 
@@ -255,10 +242,10 @@ public class RecoveryService {
                     task.question(),
                     capture.rawAnswer(),
                     capture.sourceUrl());
-            // 4. 调用分析器、校验证据并写入新结果版本
+            // 4. 调分析器并写新版本结果
             String resultId = analysisResultWriter.analyzeAndPersist(input, capture);
 
-            // 5. 成功：attempt→completed、job→SUCCEEDED、写 after 快照并解决最近巡检异常
+            // 5. 成功：收尾 attempt/job/action，解决最近巡检里该任务的异常
             String finishedAt = TimeUtil.now();
             taskMutationMapper.updateAttemptState(attemptId, "completed", finishedAt, null);
             jobMapper.markJobSucceeded(jobId, resultId, finishedAt);
@@ -268,7 +255,7 @@ public class RecoveryService {
             inspectionMapper.resolveOpenAnomaliesForLatestRun(taskKey, actionId, finishedAt);
             log.info("恢复动作 {} 成功：taskKey={}，resultId={}", actionId, taskKey, resultId);
         } catch (Exception ex) {
-            // 6. 失败：按阶段把 attempt 标记为 collection_failed/analysis_failed，并持久化 FAILED 与 after 快照
+            // 6. 失败：按阶段写失败 attempt，并保存 FAILED 和 after 快照
             String stageLabel = "COLLECTION".equals(stage) ? "采集" : "分析";
             log.warn("恢复任务 {} 在{}阶段失败：{}", jobId, stageLabel, ex.getMessage(), ex);
             String now = TimeUtil.now();

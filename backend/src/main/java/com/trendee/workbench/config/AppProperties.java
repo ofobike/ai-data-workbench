@@ -2,17 +2,13 @@ package com.trendee.workbench.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/**
- * app.* 业务配置绑定类。
- * seedPath/autoImport 控制测试数据导入；analysis.* 控制 Mock/Live 解析模式。
- * 环境相关属性统一由 spring.profiles.active 对应的 application-{profile}.yml 提供。
- */
+// app.* 配置项：seed 导入和 Mock/Live 分析模式。
 @ConfigurationProperties(prefix = "app")
 public class AppProperties {
 
-    /** 种子数据位置，支持 classpath: 或 file: 前缀。 */
+    // 种子数据路径，支持 classpath:/file:。
     private String seedPath = "classpath:seed/seed_all.json";
-    /** 是否在启动时且数据库为空时自动导入种子数据。 */
+    // 启动时库为空就自动导入 seed。
     private boolean autoImport = false;
     private Analysis analysis = new Analysis();
 
@@ -40,12 +36,11 @@ public class AppProperties {
         this.analysis = analysis;
     }
 
-    /** 当前是否配置为 Live 模型模式（仅支持 mock/live 两种值）。 */
     public boolean isLiveAnalysis() {
         return "live".equalsIgnoreCase(analysis.getMode());
     }
 
-    /** AI 分析相关配置：Mock 不依赖外部网络，Live 走 LangChain4j 的 OpenAI 兼容协议。 */
+    // 分析模式配置；Mock 不需要外网，Live 走 OpenAI 兼容接口。
     public static class Analysis {
 
         private String mode = "mock";

@@ -15,9 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 运维/管理接口：健康检查（含当前 profile）与一键导入测试数据。
- */
+// 管理接口：健康检查和 seed 导入。
 @RestController
 @RequestMapping("/api")
 public class AdminController {
@@ -37,10 +35,6 @@ public class AdminController {
         this.environment = environment;
     }
 
-    /**
-     * 返回服务状态、当前分析模式、数据是否已加载与当前激活 profile。
-     * 不返回数据库密码和模型 API Key。
-     */
     @GetMapping("/health")
     public ApiResponse<HealthView> health() {
         long expectedTasks = seedMapper.countExpectedTasks();
@@ -58,9 +52,7 @@ public class AdminController {
         return ApiResponse.ok(view);
     }
 
-    /**
-     * 幂等重置并导入种子数据；重复调用会清空运行态表后重新写入，不会产生重复行。
-     */
+    // 会清空并重写业务表，重复调用结果一致。
     @PostMapping("/admin/import-seed")
     public ApiResponse<ImportResult> importSeed() {
         return ApiResponse.ok(seedImportService.importSeed());

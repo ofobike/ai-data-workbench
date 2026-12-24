@@ -17,10 +17,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
-/**
- * 运行态行模型 → API DTO 的转换器，同时负责解析数据库中的 JSON 文本字段。
- * 集中处理 JsonNode/Map 解析，Service 层不需要重复写 try/catch。
- */
+// 运行态行模型转 API DTO，顺手把数据库里的 JSON 文本反序列化。
 @Component
 public class ViewMapper {
 

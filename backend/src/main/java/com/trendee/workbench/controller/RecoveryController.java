@@ -14,9 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 异常恢复接口：使用 recovery_fixtures 执行离线补采 + 重新分析，异步记录前后状态。
- */
+// 异常恢复接口：用 recovery_fixtures 模拟补采和重新分析，异步记录前后状态。
 @RestController
 @RequestMapping("/api")
 public class RecoveryController {
@@ -27,9 +25,7 @@ public class RecoveryController {
         this.recoveryService = recoveryService;
     }
 
-    /**
-     * 发起补采/重试（202）。同一 task 活跃恢复任务、相同 Idempotency-Key、或已恢复完成的任务都不会新增 attempt。
-     */
+    // 同 key、已有活跃恢复任务、或任务已有效完成时返回已有结果，不新增 attempt。
     @PostMapping("/tasks/{taskKey}/recover")
     public ResponseEntity<ApiResponse<RecoveryStartResponse>> recover(
             @PathVariable String taskKey,
@@ -39,7 +35,6 @@ public class RecoveryController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.accepted(response));
     }
 
-    /** 查询恢复动作状态以及 beforeState/afterState 快照。 */
     @GetMapping("/recovery-actions/{actionId}")
     public ApiResponse<RecoveryActionView> getAction(@PathVariable String actionId) {
         return ApiResponse.ok(recoveryService.getAction(actionId));

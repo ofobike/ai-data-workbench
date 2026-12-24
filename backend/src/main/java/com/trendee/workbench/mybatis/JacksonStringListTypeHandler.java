@@ -13,10 +13,7 @@ import org.apache.ibatis.type.JdbcType;
 import org.apache.ibatis.type.MappedJdbcTypes;
 import org.apache.ibatis.type.MappedTypes;
 
-/**
- * MyBatis 类型处理器：在 MySQL TEXT 列与 List&lt;String&gt; 之间转换 JSON 数组。
- * 用于 analysis_results.citation_urls / risk_flags 字段的读写，避免在 Service 层手工转换。
- */
+// analysis_results.citation_urls / risk_flags 的 JSON 数组和 List<String> 互转。
 @MappedTypes(List.class)
 @MappedJdbcTypes(JdbcType.VARCHAR)
 public class JacksonStringListTypeHandler extends BaseTypeHandler<List<String>> {

@@ -1,9 +1,6 @@
 package com.trendee.workbench.model;
 
-/**
- * 巡检异常类型及默认严重级别。
- * code 是写入 inspection_anomalies.anomaly_type 的稳定字符串，前端按 code 展示。
- */
+// code 会落库并返回前端，已有数据依赖这些字符串，不要随意改名。
 public enum AnomalyType {
     MISSING_TASK("missing_task", "HIGH"),
     COLLECTION_FAILED("collection_failed", "HIGH"),

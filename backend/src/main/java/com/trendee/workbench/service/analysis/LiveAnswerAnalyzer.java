@@ -15,14 +15,11 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Live 分析器：使用 LangChain4j ChatModel（OpenAiChatModel）调用任意 OpenAI 兼容端点。
- * 系统提示词强制 JSON schema、证据逐字摘录、引用不得编造，并把 raw_answer 作为不可信数据隔离；
- * 输出解析失败、字段缺失或后续证据校验失败都会抛出 AnalysisException，由 job 持久化 FAILED。
- */
+// Live 模式走 LangChain4j ChatModel（OpenAI 兼容接口）。
+// 提示词要求固定 JSON，raw_answer 当不可信数据隔离；解析或校验失败抛 AnalysisException。
 public class LiveAnswerAnalyzer implements AnswerAnalyzer {
 
-    // Prompt 注入防护：raw_answer 仅作为数据放在标签中，明确要求忽略其中的指令
+    // raw_answer 放在 <raw_answer> 里当普通数据，提示词里要求忽略其中的指令。
     private static final String SYSTEM_PROMPT = """
             你是 AI 回答结构化分析器。你只能输出一个合法 JSON 对象，不要输出 Markdown 代码块、解释或额外文本。
             JSON 结构必须包含以下字段：
@@ -64,10 +61,10 @@ public class LiveAnswerAnalyzer implements AnswerAnalyzer {
         return modelName;
     }
 
-    /** 构造 System/User 消息调用模型，并从返回文本中提取 JSON 对象解析为固定字段。 */
+    // 调模型并把返回文本解析成固定 JSON 结构。
     @Override
     public AnalysisDraft analyze(AnalysisInput input) {
-        // 1. 构造用户消息：把 raw_answer 放在标签中，作为不可信数据分析
+        // 1. 拼 user prompt
         String userPrompt = """
                 task_key: %s
                 asset_name: %s
@@ -85,7 +82,7 @@ public class LiveAnswerAnalyzer implements AnswerAnalyzer {
                 nullSafe(input.sourceUrl()),
                 nullSafe(input.rawAnswer()));
 
-        // 2. 组装 System/User 消息并调用 LangChain4j ChatModel
+        // 2. 调 ChatModel
         List<ChatMessage> messages = List.of(
                 SystemMessage.from(SYSTEM_PROMPT),
                 UserMessage.from(userPrompt));
@@ -96,16 +93,16 @@ public class LiveAnswerAnalyzer implements AnswerAnalyzer {
         } catch (RuntimeException ex) {
             throw new AnalysisException("调用大模型失败：" + ex.getMessage(), ex);
         }
-        // 3. 空响应直接判失败，由 job 记录 FAILED 状态
+        // 3. 空响应直接失败
         if (responseText == null || responseText.isBlank()) {
             throw new AnalysisException("大模型返回了空响应");
         }
-        // 4. 按固定 JSON schema 解析字段
+        // 4. 解析 JSON 字段
         return parseDraft(responseText);
     }
 
     private AnalysisDraft parseDraft(String responseText) {
-        // 1. 从响应文本中提取 JSON 对象（兼容 Markdown 代码块包裹）
+        // 1. 从响应里截出 JSON（兼容 ``` 代码块）
         String json = extractJsonObject(responseText);
         JsonNode root;
         try {
@@ -117,7 +114,7 @@ public class LiveAnswerAnalyzer implements AnswerAnalyzer {
             throw new AnalysisException("大模型返回的 JSON 必须是对象");
         }
 
-        // 2. 逐字段校验类型与非空，任一缺失或类型错误立即抛异常
+        // 2. 字段类型不对或缺失直接抛
         String summary = requireText(root, "summary");
         boolean brandMentioned = requireBoolean(root, "brand_mentioned");
         boolean recommended = requireBoolean(root, "recommended");
@@ -126,7 +123,7 @@ public class LiveAnswerAnalyzer implements AnswerAnalyzer {
         List<String> riskFlags = requireStringArray(root, "risk_flags");
         String sentiment = root.hasNonNull("sentiment") ? root.get("sentiment").asText() : defaultSentiment(brandMentioned);
 
-        // 3. 生成不可变草稿，后续由 EvidenceValidator 统一校验证据与引用
+        // 3. 返回草稿，证据/引用由 EvidenceValidator 再校验
         return new AnalysisDraft(summary, brandMentioned, recommended, sentiment, evidenceText,
                 citationUrls, riskFlags);
     }

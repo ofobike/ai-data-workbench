@@ -13,10 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-/**
- * 统一异常处理：业务异常映射为 4xx，未知异常记录堆栈并返回 500。
- * 错误响应不暴露内部实现细节，traceId 保留在响应体中用于排障。
- */
+// 业务异常映射成 4xx；未知异常打日志并返回 500，响应里的 traceId 用来对日志。
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -46,7 +43,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.fail(40002, message));
     }
 
-    // 数据库唯一键/外键冲突通常来自并发重复请求，返回 409 让调用方重查已有任务
+    // 唯一键/外键冲突多半是并发重复请求，返回 409 让前端重查已有任务
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleConflict(DataIntegrityViolationException ex) {
         log.warn("数据库数据完整性冲突", ex);

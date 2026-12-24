@@ -1,6 +1,6 @@
 package com.trendee.workbench.model;
 
-/** 恢复动作留痕：beforeStateJson/afterStateJson 保存补采前后任务状态快照。 */
+// 记录恢复前后的任务快照，用于展示和审计。
 public record RecoveryActionRow(
         String actionId,
         String jobId,

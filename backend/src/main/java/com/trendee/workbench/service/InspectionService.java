@@ -24,10 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * 巡检服务：加载全部任务事实 → 运行 AnomalyDetector → 在单事务中持久化 run 与异常明细。
- * 巡检不会修改任务本身状态，只产出可追溯的异常发现；恢复操作负责后续修复并回写 RESOLVED。
- */
+// 巡检只读任务事实并生成异常记录，不改任务本身；恢复后由 RecoveryService 回写 RESOLVED。
 @Service
 public class InspectionService {
 
@@ -47,14 +44,9 @@ public class InspectionService {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    /**
-     * 运行一次巡检。
-     * - asOf 控制超时判定基准时间，默认当前时间；
-     * - anomalyCount 为全部发现数（含 SUPERSEDED），countsByTypeOpen 仅统计仍生效的异常；
-     * - anomalyTaskCount 为存在 OPEN 异常的任务去重数。
-     */
+    // asOf 不传用当前时间；anomalyCount 含 SUPERSEDED，OPEN 异常任务数只算仍生效的。
     public InspectionRunView run(String rawAsOf) {
-        // 1. 解析 asOf 基准时间并加载全部任务事实
+        // 1. 解析 asOf 并加载事实
         LocalDateTime asOf = parseAsOf(rawAsOf);
         String startedAt = TimeUtil.now();
         String asOfText = TimeUtil.format(asOf);
@@ -63,11 +55,11 @@ public class InspectionService {
             throw new BadRequestException("尚未加载应有任务，请先导入种子数据");
         }
         List<TaskEvaluation> evaluations = taskFactService.evaluateAll(index);
-        // 2. 运行规则引擎检测任务级、结果级与聚合快照级异常
+        // 2. 跑规则引擎
         List<AnomalyCandidate> candidates = anomalyDetector.detectAll(
                 evaluations, index.snapshots(), index.capturesById(), asOf);
 
-        // 3. 汇总有效完成数、OPEN 异常去重任务数与分类计数
+        // 3. 汇总计数
         int validCompleted = (int) evaluations.stream().filter(TaskEvaluation::validCompleted).count();
         Set<String> openAnomalyTasks = new LinkedHashSet<>();
         Map<String, Integer> countsByType = new LinkedHashMap<>();
@@ -84,7 +76,7 @@ public class InspectionService {
             }
         }
 
-        // 4. 构造待持久化的异常明细行（OPEN/SUPERSEDED 状态原样保留）
+        // 4. 组装要落库的异常行
         String runId = newRunId();
         List<InspectionAnomalyRow> anomalyRows = new ArrayList<>();
         for (AnomalyCandidate candidate : candidates) {
@@ -103,7 +95,7 @@ public class InspectionService {
                     null));
         }
 
-        // 5. 组装批次摘要 JSON（包含异常类型/状态分布与 asOf）
+        // 5. 拼 summary JSON
         String finishedAt = TimeUtil.now();
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("anomalyTaskCount", openAnomalyTasks.size());
@@ -124,7 +116,7 @@ public class InspectionService {
                 candidates.size(),
                 summaryJson);
 
-        // 6. 单事务写入巡检批次、异常明细并回写最终统计，保证批次数据完整
+        // 6. 同一事务写 run + 异常明细，避免出现半条巡检
         transactionTemplate.executeWithoutResult(status -> {
             inspectionMapper.insertRun(new InspectionRunRow(
                     runId, startedAt, null, asOfText, "RUNNING", 0, 0, 0, "{}"));

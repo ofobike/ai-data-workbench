@@ -34,10 +34,7 @@ import java.util.Locale;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
-/**
- * 任务列表与详情服务：在内存中完成筛选、分页和 DTO 组装。
- * 所有筛选都基于 TaskFactService 的统一评估结果，避免列表与总览/巡检口径分叉。
- */
+// 任务列表和详情查询；筛选/分页在内存里做，评估口径直接复用 TaskFactService。
 @Service
 public class TaskQueryService {
 
@@ -56,12 +53,9 @@ public class TaskQueryService {
         this.viewMapper = viewMapper;
     }
 
-    /**
-     * 任务分页查询：支持基础维度、有效状态、最新状态、异常类型与关键字搜索。
-     * 先过滤排序再切片，保证 total/totalPages 与筛选条件一致。
-     */
+    // 先按条件过滤再排序切片，total/totalPages 才是筛选后的真实数量。
     public PageResult<TaskSummary> list(TaskFilter rawFilter, int page, int size) {
-        // 1. 规范化筛选与分页参数（size 限制在 1~200）
+        // 1. 规范化参数，size 限制 1~200
         TaskFilter filter = rawFilter.normalized();
         int safePage = Math.max(1, page);
         int safeSize = Math.min(200, Math.max(1, size));
@@ -69,7 +63,7 @@ public class TaskQueryService {
         List<TaskEvaluation> evaluations = taskFactService.evaluateAll(index);
         LocalDateTime asOf = LocalDateTime.now();
 
-        // 2. 逐任务应用维度、关键字、有效状态、最新状态与异常类型过滤
+        // 2. 逐项过滤
         List<TaskSummary> summaries = new ArrayList<>();
         for (TaskEvaluation evaluation : evaluations) {
             if (!matchesBasic(evaluation.task(), filter)) {
@@ -90,7 +84,7 @@ public class TaskQueryService {
             }
             summaries.add(toSummary(evaluation, index, activeTypes));
         }
-        // 3. 按 taskKey 稳定排序，再按分页参数切片返回
+        // 3. 排序后切片
         summaries.sort(Comparator.comparing(TaskSummary::taskKey));
 
         long total = summaries.size();
@@ -102,29 +96,26 @@ public class TaskQueryService {
         return new PageResult<>(items, safePage, safeSize, total, totalPages);
     }
 
-    /**
-     * 任务详情：保留全部历史 attempt/capture/analysis 版本，
-     * 对每条 analysis 标注证据/引用校验结果与是否已被更高版本取代。
-     */
+    // 详情保留全部历史版本，并对每条 analysis 标出校验结果和是否被新版本取代。
     public TaskDetailView detail(String taskKey) {
-        // 1. 加载并评估目标任务，不存在时抛出 404
+        // 1. 加载任务，不存在抛 404
         TaskFactIndex index = taskFactService.loadIndex();
         TaskEvaluation evaluation = taskFactService.requireEvaluation(taskKey, index);
 
-        // 2. 组装任务、资产、意图与最新有效性摘要
+        // 2. 任务/资产/意图 + 最新有效性
         ExpectedTaskRow task = evaluation.task();
         AssetRow asset = index.assetsById().get(task.assetId());
         IntentRow intent = index.intentsById().get(task.intentId());
 
         List<String> anomalyTypes = activeAnomalyTypes(evaluation, index, LocalDateTime.now());
-        // 3. 转换历史 attempt/capture/analysis（含单条校验与版本取代标记）
+        // 3. 转换 attempt/capture/analysis 历史
         List<TaskAttemptView> attempts = evaluation.attempts().stream().map(this::attemptView).toList();
         List<CollectionRecordView> captures = evaluation.captures().stream().map(this::captureView).toList();
         List<AnalysisResultView> analyses = evaluation.analyses().stream()
                 .map(result -> analysisView(result, evaluation, index))
                 .toList();
 
-        // 4. 附加恢复输入、恢复动作与异步 job 记录
+        // 4. 带上 recovery fixture、恢复动作和 job
         RecoveryFixtureRow fixture = index.recoveryByTask().get(taskKey);
         RecoveryFixtureView recoveryFixture = fixture == null
                 ? new RecoveryFixtureView(taskKey, null, null, null, null, false, null)

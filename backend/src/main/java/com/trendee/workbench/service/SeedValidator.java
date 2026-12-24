@@ -21,10 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/**
- * 种子数据前置校验：主键唯一、外键引用、task_key 组成、状态字段、日期格式与版本唯一性。
- * 任何一条不合法都会拒绝整个导入，避免半份脏数据入库。
- */
+// 导入前把主键、外键、task_key、日期和版本唯一性都过一遍，有错就整批拒绝。
 @Component
 public class SeedValidator {
 
@@ -45,7 +42,7 @@ public class SeedValidator {
         List<MetricSnapshotRow> snapshots = listOrEmpty(data.metricSnapshots(), "metric_snapshots", errors);
         List<RecoveryFixtureRow> recoveries = listOrEmpty(data.recoveryFixtures(), "recovery_fixtures", errors);
 
-        // 1. 采集源：校验 connector_id/platform 唯一性并收集平台白名单
+        // 1. 采集源：id/platform 必须唯一，同时收集平台白名单
         Set<String> platforms = new HashSet<>();
         Set<String> connectorIds = new HashSet<>();
         for (ConnectorRow row : connectors) {
@@ -61,7 +58,7 @@ public class SeedValidator {
             }
         }
 
-        // 2. 资产：品牌与产品共用 assets 表，brand_id 必须能在资产集合中找到
+        // 2. assets 里品牌和产品混在一起，brand_id 必须能在里面找到
         Set<String> assetIds = new HashSet<>();
         Set<String> brandIds = new HashSet<>();
         for (AssetRow row : assets) {
@@ -83,7 +80,7 @@ public class SeedValidator {
             }
         }
 
-        // 3. 用户意图：intent_id 唯一，asset_id 必须引用已有资产
+        // 3. 用户意图必须挂到已有资产上
         Set<String> intentIds = new HashSet<>();
         for (IntentRow row : intents) {
             if (row == null) {
@@ -97,7 +94,7 @@ public class SeedValidator {
             requireReference(errors, "intent.asset_id", row.assetId(), assetIds);
         }
 
-        // 4. 应有任务：task_key 必须严格等于 asset_id|platform|business_date，且业务组合唯一
+        // 4. task_key 要等于 asset_id|platform|business_date，且不能重复
         Set<String> taskKeys = new HashSet<>();
         Set<String> taskBusinessKeys = new HashSet<>();
         Map<String, ExpectedTaskRow> taskIndex = new HashMap<>();
@@ -136,7 +133,7 @@ public class SeedValidator {
             parseDateTime(errors, "expected_task.analysis_due_at", row.analysisDueAt());
         }
 
-        // 5. 执行尝试：attempt_no 在同一 task 内唯一，finished_at/error_code 允许为空
+        // 5. 同一 task 下 attempt_no 不能重复；finished_at/error_code 允许为空
         Set<String> attemptIds = new HashSet<>();
         Set<String> attemptBusinessKeys = new HashSet<>();
         for (TaskAttemptRow row : attempts) {
@@ -161,7 +158,7 @@ public class SeedValidator {
             parseDateTime(errors, "attempt.finished_at", row.finishedAt());
         }
 
-        // 6. 采集记录：capture_id 唯一；raw_answer 必须非空，否则任何证据都不可追溯
+        // 6. raw_answer 不能空，否则证据没法回溯
         Set<String> captureIds = new HashSet<>();
         Map<String, CollectionRecordRow> captureIndex = new HashMap<>();
         for (CollectionRecordRow row : captures) {
@@ -181,7 +178,7 @@ public class SeedValidator {
             parseDateTime(errors, "capture.captured_at", row.capturedAt());
         }
 
-        // 7. 分析结果：result_version 在同一 task 内唯一；result 的 task_key 必须与 capture 一致
+        // 7. result_version 在 task 内唯一，result.task_key 要和对应的 capture 一致
         Set<String> resultIds = new HashSet<>();
         Set<String> resultBusinessKeys = new HashSet<>();
         for (AnalysisResultRow row : analyses) {
@@ -217,7 +214,7 @@ public class SeedValidator {
             parseDateTime(errors, "result.analyzed_at", row.analyzedAt());
         }
 
-        // 8. 聚合快照：维度主键唯一，平台与品牌必须来自已有数据
+        // 8. 快照按 (brand_id, platform, business_date) 唯一，品牌/平台必须存在
         Set<String> snapshotKeys = new HashSet<>();
         for (MetricSnapshotRow row : snapshots) {
             if (row == null) {
@@ -237,7 +234,7 @@ public class SeedValidator {
             parseDateTime(errors, "snapshot.generated_at", row.generatedAt());
         }
 
-        // 9. 补采 fixture：每个 task 最多一条，且必须属于某个应有任务
+        // 9. 每个 task 最多一条 recovery fixture
         Set<String> recoveryKeys = new HashSet<>();
         for (RecoveryFixtureRow row : recoveries) {
             if (row == null) {
@@ -251,7 +248,7 @@ public class SeedValidator {
             requireReference(errors, "recovery.task_key", row.taskKey(), taskKeys);
         }
 
-        // 10. 汇总全部校验错误；错误数量较多时只返回前 MAX_ERRORS 条
+        // 10. 错误太多时只返回前 MAX_ERRORS 条
         if (!errors.isEmpty()) {
             int shown = Math.min(errors.size(), MAX_ERRORS);
             throw new BadRequestException("种子数据校验失败（共 " + errors.size() + " 个错误）："

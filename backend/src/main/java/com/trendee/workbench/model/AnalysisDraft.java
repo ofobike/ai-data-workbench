@@ -2,7 +2,7 @@ package com.trendee.workbench.model;
 
 import java.util.List;
 
-/** 分析器产出的结构化 JSON 草稿；写入数据库前必须通过 EvidenceValidator 校验。 */
+// 分析器输出的草稿，落库前还要过一遍 EvidenceValidator。
 public record AnalysisDraft(
         String summary,
         boolean brandMentioned,

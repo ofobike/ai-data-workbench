@@ -3,10 +3,7 @@ package com.trendee.workbench.util;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
-/**
- * 统一使用 ISO_LOCAL_DATE_TIME 字符串存业务时间，精度截断到秒。
- * 种子文件的 analysis_due_at 可能不带秒，LocalDateTime.parse 可以兼容处理。
- */
+// 业务时间统一存 ISO_LOCAL_DATE_TIME 字符串，截到秒；解析时兼容不带秒的种子时间。
 public final class TimeUtil {
 
     private TimeUtil() {

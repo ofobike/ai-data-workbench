@@ -4,9 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 巡检发现的单条异常候选；尚未落库时使用该模型，详情 Map 允许包含 null 值（例如空的 errorCode）。
- */
+// 巡检时的异常候选，details 里允许放 null（比如空的 errorCode）。
 public record AnomalyCandidate(
         String taskKey,
         String captureId,

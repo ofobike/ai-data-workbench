@@ -42,7 +42,7 @@ Mock/Live 通过 `app.analysis.mode` 切换。
 - 由于目标库可能有其他业务表，配置 `baseline-on-migrate=true` + `baseline-version=0`：非空库先记录基线 0 再执行 V1，空库直接从 V1 开始。
 - 日志：`logback-spring.xml` 同时输出控制台、`logs/ai-data-workbench.log`（全量，20MB/天滚动）与 `logs/ai-data-workbench-error.log`（ERROR），日志行包含请求 traceId；应用自身的日志与异常提示使用中文，框架组件日志保持组件原文。
 - 请求追踪：`TraceIdFilter` 优先复用入站 `X-Trace-Id`/`X-Request-Id`（校验字符集与长度），否则生成 12 位 UUID；写入 MDC、响应头 `X-Trace-Id` 与 `ApiResponse.traceId`，并记录 method/uri/status/duration；异步线程通过 `MdcTaskDecorator` 继承 traceId；`MdcTaskDecorator` 在无请求上下文时生成 `async-xxxx` 追踪号。
-- MyBatis 注释：Mapper 接口每个方法、XML 中每个 resultMap / SQL 片段 / 语句均有中文说明；`JacksonStringListTypeHandler` 注释说明 TEXT ↔ List 转换与异常处理。
+- MyBatis 注释：Mapper 接口方法名能说明用途的不再写重复 Javadoc；注释重点放在 XML 的 resultMap、复杂 SQL、CAS 更新和生成列索引上；`JacksonStringListTypeHandler` 说明 TEXT ↔ List 转换与异常处理。
 - Service 逻辑注释：`SeedImportService`、`SeedValidator`、`OverviewService`、`TaskQueryService`、`TaskFactService`、`EvidenceValidator`、`AnomalyDetector`、`AnalysisJobService`、`RecoveryService`、`InspectionService`、`AnalysisResultWriter`、Mock/Live Analyzer 的关键方法使用 `// 1. ...` 到 `// N. ...` 编号注释。
 
 ## 3. 数据基线（seed_all.json）

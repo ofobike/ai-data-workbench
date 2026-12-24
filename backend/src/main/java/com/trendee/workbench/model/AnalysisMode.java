@@ -1,6 +1,6 @@
 package com.trendee.workbench.model;
 
-/** 分析模式：MOCK 为本地规则解析，LIVE 通过 LangChain4j 调用真实模型。 */
+// MOCK 走本地规则，LIVE 调用真实模型。
 public enum AnalysisMode {
     MOCK,
     LIVE;

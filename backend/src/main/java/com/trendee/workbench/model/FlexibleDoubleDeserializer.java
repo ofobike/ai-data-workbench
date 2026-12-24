@@ -7,10 +7,9 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import java.io.IOException;
 
-/** Accepts JSON numbers, numeric strings, blank strings and null for nullable Double fields. */
 public class FlexibleDoubleDeserializer extends JsonDeserializer<Double> {
 
-    /** 兼容 number / 数字字符串 / 空字符串 / null，种子中的 reported_mention_rate 存在 "" 值。 */
+    // 种子里的 reported_mention_rate 可能是 ""、null 或数字字符串，统一按可空 Double 处理。
     @Override
     public Double deserialize(JsonParser parser, DeserializationContext context) throws IOException {
         JsonToken token = parser.currentToken();

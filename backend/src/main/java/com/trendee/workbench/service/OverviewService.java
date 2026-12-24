@@ -21,10 +21,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import org.springframework.stereotype.Service;
 
-/**
- * 总览服务：根据筛选条件过滤应有任务，实时计算完成率、提及率与异常统计。
- * 提及率分母固定为“有效完成数”，与聚合快照巡检使用同一口径。
- */
+// 总览按筛选范围实时算指标；提及率分母用有效完成数。
 @Service
 public class OverviewService {
 
@@ -39,7 +36,7 @@ public class OverviewService {
         this.anomalyDetector = anomalyDetector;
     }
 
-    /** 提供前端级联筛选所需的品牌、资产、平台、日期选项。 */
+    // 前端级联筛选用的选项。
     public DimensionsView dimensions() {
         List<AssetRow> assets = taskQueryMapper.findAllAssets();
         List<AssetOption> assetOptions = assets.stream().map(this::option).toList();
@@ -53,15 +50,9 @@ public class OverviewService {
         return new DimensionsView(brands, assetOptions, platforms, dates);
     }
 
-    /**
-     * 总览指标：
-     * - validCompleted：最新有效完成数；
-     * - anomalyTasks：存在 OPEN 异常的任务去重数（可与有效完成重叠）；
-     * - incompleteTasks：expectedTasks - validCompleted；
-     * - byPlatform/byBrand/byDate：当前筛选范围内的对比指标。
-     */
+    // anomalyTasks 是存在 OPEN 异常的任务数，可能和 validCompleted 有重叠。
     public OverviewResponse overview(TaskFilter rawFilter) {
-        // 1. 规范化筛选条件，加载全部事实并过滤出目标任务
+        // 1. 过滤出筛选范围内的任务
         TaskFilter filter = rawFilter.normalized();
         TaskFactIndex index = taskFactService.loadIndex();
         List<TaskEvaluation> allEvaluations = taskFactService.evaluateAll(index);
@@ -69,7 +60,7 @@ public class OverviewService {
                 .filter(evaluation -> matches(evaluation.task(), filter))
                 .toList();
 
-        // 2. 逐任务统计有效完成/提及，并检测任务级 OPEN 异常
+        // 2. 统计有效完成、提及和 OPEN 异常
         LocalDateTime asOf = LocalDateTime.now();
         Map<String, Integer> anomalyCountsByType = new LinkedHashMap<>();
         java.util.Set<String> anomalyTasks = new java.util.HashSet<>();
@@ -97,13 +88,13 @@ public class OverviewService {
             }
         }
 
-        // 3. 计算总体完成率与提及率（提及率分母固定为有效完成数）
+        // 3. 计算完成率和提及率
         long expectedTasks = evaluations.size();
         long incompleteTasks = Math.max(0, expectedTasks - validCompleted);
         double completionRate = expectedTasks == 0 ? 0.0 : round4((double) validCompleted / expectedTasks);
         Double mentionRate = validCompleted == 0 ? null : round4((double) mentionedCount / validCompleted);
 
-        // 4. 汇总异常类型分布并生成平台/品牌/日期对比指标
+        // 4. 生成对比表和异常类型分布
         Map<String, Long> anomalyBreakdown = new LinkedHashMap<>();
         anomalyCountsByType.forEach((type, count) -> anomalyBreakdown.put(type, count.longValue()));
 

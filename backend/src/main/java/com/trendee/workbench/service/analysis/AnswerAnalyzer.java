@@ -4,10 +4,7 @@ import com.trendee.workbench.model.AnalysisDraft;
 import com.trendee.workbench.model.AnalysisInput;
 import com.trendee.workbench.model.AnalysisMode;
 
-/**
- * AI 回答分析器抽象：Mock 与 Live 实现同一输出结构，调用方只依赖该接口。
- * mode() 用于 job/结果落库标识，modelName() 用于溯源本次解析使用的模型。
- */
+// Mock/Live 共用接口；mode/modelName 会写进 job 和分析结果，用于区分数据来源。
 public interface AnswerAnalyzer {
 
     AnalysisMode mode();

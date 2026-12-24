@@ -22,10 +22,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
-/**
- * 任务事实聚合服务：一次加载全部种子事实，按 task_key 分组并计算每个任务的最新记录与四状态。
- * 排序规则集中在这里（attempt_no、captured_at、result_version），其他服务不重复实现。
- */
+// 事实表一次读回内存，按 task_key 分组算最新记录和四状态；当前数据量小，先不做复杂 SQL。
 @Service
 public class TaskFactService {
 
@@ -52,7 +49,7 @@ public class TaskFactService {
     }
 
     public TaskFactIndex loadIndex() {
-        // 1. 通过 MyBatis Mapper 读取 8 类事实数据
+        // 1. 一次读 8 类事实数据
         List<ExpectedTaskRow> tasks = taskQueryMapper.findAllExpectedTasks();
         List<TaskAttemptRow> attempts = taskQueryMapper.findAllAttempts();
         List<CollectionRecordRow> captures = taskQueryMapper.findAllCaptures();
@@ -62,7 +59,7 @@ public class TaskFactService {
         List<MetricSnapshotRow> snapshots = taskQueryMapper.findAllMetricSnapshots();
         List<RecoveryFixtureRow> recoveries = taskQueryMapper.findAllRecoveryFixtures();
 
-        // 2. 按 task_key / capture_id / asset_id / intent_id 建立内存索引，供后续聚合复用
+        // 2. 建内存索引，后面总览、详情、巡检都复用
         return new TaskFactIndex(
                 tasks,
                 tasks.stream().collect(Collectors.toMap(ExpectedTaskRow::taskKey, Function.identity(),
@@ -98,24 +95,21 @@ public class TaskFactService {
                 .orElseThrow(() -> new NotFoundException("任务不存在：" + taskKey));
     }
 
-    /**
-     * 计算单个任务的有效完成：
-     * 最新 attempt 必须 completed，最新 capture 合法，最新 analysis 通过证据/引用校验。
-     * captured（已采集）和 analyzed（已分析）仅用于口径展示，不等于有效完成。
-     */
+    // 最新 attempt=completed、最新 capture 合法、最新 analysis 通过证据/引用校验，才算有效完成；
+    // 已采集/已分析只是展示口径，不代表有效完成。
     public TaskEvaluation evaluate(ExpectedTaskRow task, TaskFactIndex index) {
-        // 1. 取出该任务的全部 attempt/capture/analysis，并复制为不可变列表
+        // 1. 取出该任务的 attempt/capture/analysis
         String taskKey = task.taskKey();
         List<TaskAttemptRow> attempts = List.copyOf(index.attemptsByTask().getOrDefault(taskKey, List.of()));
         List<CollectionRecordRow> captures = List.copyOf(index.capturesByTask().getOrDefault(taskKey, List.of()));
         List<AnalysisResultRow> analyses = List.copyOf(index.analysesByTask().getOrDefault(taskKey, List.of()));
 
-        // 2. 按统一排序规则选出最新 attempt、capture、analysis
+        // 2. 取各表最新一条（排序规则在类顶部）
         TaskAttemptRow latestAttempt = attempts.stream().max(ATTEMPT_ORDER).orElse(null);
         CollectionRecordRow latestCapture = captures.stream().max(CAPTURE_ORDER).orElse(null);
         AnalysisResultRow latestAnalysis = analyses.stream().max(ANALYSIS_ORDER).orElse(null);
 
-        // 3. 校验最新结果并计算“已执行/已采集/已分析/有效完成”四状态
+        // 3. 算已执行/已采集/已分析/有效完成
         ValidationResult validation = evidenceValidator.validate(latestAnalysis, latestCapture);
         boolean executed = !attempts.isEmpty();
         boolean collected = latestCapture != null && Boolean.TRUE.equals(latestCapture.payloadValid());
@@ -123,14 +117,14 @@ public class TaskFactService {
         boolean validCompleted = latestAttempt != null
                 && "completed".equalsIgnoreCase(latestAttempt.state())
                 && validation.validResult();
-        // 4. 仅有效完成才计入提及率分子与分母
+        // 4. 只有有效完成的任务参与提及统计
         boolean mentioned = validCompleted && latestAnalysis != null && Boolean.TRUE.equals(latestAnalysis.brandMentioned());
 
         return new TaskEvaluation(task, attempts, captures, analyses, latestAttempt, latestCapture, latestAnalysis,
                 validation, executed, collected, analyzed, validCompleted, mentioned);
     }
 
-    /** 生成恢复动作前后状态快照，包含四状态、计数、latest 记录摘要与校验问题。 */
+    // 恢复动作的 before/after 快照。
     public Map<String, Object> snapshot(TaskEvaluation evaluation) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("taskKey", evaluation.task().taskKey());

@@ -11,11 +11,7 @@ import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * 根据 app.analysis.mode 创建唯一的 AnswerAnalyzer：
- * - mock：不联网、结果可复现；
- * - live：使用 LangChain4j OpenAiChatModel 接 OpenAI 兼容端点，缺少 api-key 时启动即失败。
- */
+// 按 app.analysis.mode 创建 Mock 或 Live 分析器；live 模式没配 key 直接启动失败。
 @Configuration
 public class AnalysisConfig {
 
@@ -28,7 +24,7 @@ public class AnalysisConfig {
                 throw new IllegalStateException(
                         "LIVE 分析模式必须配置 APP_ANALYSIS_API_KEY；没有可用密钥时请设置 APP_ANALYSIS_MODE=mock");
             }
-            // LangChain4j Builder：baseUrl 指向任意 OpenAI 兼容服务，timeout/maxRetries 防止模型调用长时间挂起
+            // baseUrl 可以是任意 OpenAI 兼容服务；timeout/maxRetries 防止卡死在请求上
             ChatModel chatModel = OpenAiChatModel.builder()
                     .baseUrl(config.getBaseUrl())
                     .apiKey(config.getApiKey())

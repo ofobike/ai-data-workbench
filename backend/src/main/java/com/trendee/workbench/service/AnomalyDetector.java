@@ -16,10 +16,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
-/**
- * 巡检规则引擎：不调用大模型，全部用确定性规则识别 task 级、结果级与聚合快照级异常。
- * 有效完成与证据校验复用 TaskFactService / EvidenceValidator，避免巡检和总览口径不一致。
- */
+// 巡检规则都写在这里，不调模型；有效完成和证据校验直接用 TaskFactService/EvidenceValidator。
 @Component
 public class AnomalyDetector {
 
@@ -31,7 +28,7 @@ public class AnomalyDetector {
         this.evidenceValidator = evidenceValidator;
     }
 
-    /** 一次巡检产出全部异常：任务/结果级 + 聚合快照级。 */
+    // 一次巡检产出任务级、结果级和聚合快照级全部异常。
     public List<AnomalyCandidate> detectAll(
             List<TaskEvaluation> evaluations,
             List<MetricSnapshotRow> snapshots,
@@ -45,12 +42,7 @@ public class AnomalyDetector {
         return anomalies;
     }
 
-    /**
-     * 检测单个任务相关异常：
-     * 1) attempt 维度：缺失、collection_failed、analysis_failed、超时 stale、completed 无结果、重复/并发执行；
-     * 2) analysis 结果维度：逐条校验证据与引用，旧版本违规标记 SUPERSEDED 以保留审计。
-     * running/queued 只有超过 analysis_due_at 才判 stale，T+2 交付前不误报。
-     */
+    // running/queued 只有过了 analysis_due_at 才报 stale；旧版本结果的问题标 SUPERSEDED。
     public List<AnomalyCandidate> detectTaskAnomalies(
             TaskEvaluation evaluation,
             Map<String, CollectionRecordRow> capturesById,
@@ -59,7 +51,7 @@ public class AnomalyDetector {
         String taskKey = evaluation.task().taskKey();
         TaskAttemptRow latestAttempt = evaluation.latestAttempt();
 
-        // 1. attempt 维度：没有任何执行记录 → 缺失任务
+        // 1. 没有任何 attempt -> missing_task
         if (evaluation.attempts().isEmpty()) {
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("analysisDueAt", evaluation.task().analysisDueAt());
@@ -67,7 +59,7 @@ public class AnomalyDetector {
             anomalies.add(AnomalyCandidate.open(taskKey, null, null, AnomalyType.MISSING_TASK, details));
         }
 
-        // 2. 按最新 attempt 状态判断采集失败、分析失败、超时卡住、完成但无结果
+        // 2. 看最新 attempt 的状态
         if (latestAttempt != null) {
             String state = latestAttempt.state();
             Map<String, Object> attemptDetails = new LinkedHashMap<>();
@@ -106,7 +98,7 @@ public class AnomalyDetector {
             }
         }
 
-        // 3. 重复执行/并发尝试检测（合法补采重试不会误报）
+        // 3. 重复投递/并发尝试；补采重试的多次 attempt 不算
         if (hasDuplicateAttemptSignal(evaluation.attempts())) {
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("attemptCount", evaluation.attempts().size());
@@ -117,7 +109,7 @@ public class AnomalyDetector {
             anomalies.add(AnomalyCandidate.open(taskKey, null, null, AnomalyType.DUPLICATE_ATTEMPT, details));
         }
 
-        // 4. 结果维度：逐版本审计证据与引用；旧版本问题标记 SUPERSEDED 保留审计
+        // 4. 每个 analysis 版本都校验证据和引用
         AnalysisResultRow latestAnalysis = evaluation.latestAnalysis();
         for (AnalysisResultRow result : evaluation.analyses()) {
             CollectionRecordRow capture = capturesById.get(result.captureId());
@@ -162,12 +154,9 @@ public class AnomalyDetector {
         return anomalies;
     }
 
-    /**
-     * 按 (brand_id, platform, business_date) 重算明细指标，与 metric_snapshots 对比：
-     * expected_tasks、reported_completed、reported_mention_rate（分母为有效完成数）任一不一致即报异常。
-     */
+    // 按 (brand_id, platform, business_date) 从明细重算，和 metric_snapshots 对账。
     public List<AnomalyCandidate> detectAggregateAnomalies(List<TaskEvaluation> evaluations, List<MetricSnapshotRow> snapshots) {
-        // 1. 按 (brand_id, platform, business_date) 对任务评估分组
+        // 1. 按快照维度给任务分组
         Map<Dimension, List<TaskEvaluation>> grouped = new LinkedHashMap<>();
         for (TaskEvaluation evaluation : evaluations) {
             Dimension dimension = new Dimension(evaluation.task().brandId(), evaluation.task().platform(),
@@ -175,7 +164,7 @@ public class AnomalyDetector {
             grouped.computeIfAbsent(dimension, key -> new ArrayList<>()).add(evaluation);
         }
 
-        // 2. 逐条快照重算明细指标（应有数、有效完成数、提及率）
+        // 2. 重算应有的 expected/valid/mentionRate
         List<AnomalyCandidate> anomalies = new ArrayList<>();
         for (MetricSnapshotRow snapshot : snapshots) {
             Dimension dimension = new Dimension(snapshot.brandId(), snapshot.platform(), snapshot.businessDate());
@@ -189,7 +178,7 @@ public class AnomalyDetector {
             boolean completedMismatch = snapshot.reportedCompleted() == null || snapshot.reportedCompleted() != actualCompleted;
             boolean rateMismatch = !ratesEqual(snapshot.reportedMentionRate(), actualRate);
 
-            // 3. 任意指标不一致时记录差异明细并生成聚合异常
+            // 3. 任一指标对不上就记异常，details 里放上报值和实际值
             if (expectedMismatch || completedMismatch || rateMismatch) {
                 Map<String, Object> details = new LinkedHashMap<>();
                 details.put("brandId", snapshot.brandId());
@@ -220,10 +209,7 @@ public class AnomalyDetector {
         return anomalies;
     }
 
-    /**
-     * 合法补采重试也会产生多条 attempt，因此不能仅凭数量 >1 判定重复执行；
-     * 只有出现 REPLAY_DUPLICATE / CONCURRENT_ATTEMPT 或多个 active attempt 时才判 duplicate_attempt。
-     */
+    // 补采重试也会产生多条 attempt，不能只看数量；只有重复投递/并发错误码或多个活跃 attempt 才算。
     private static boolean hasDuplicateAttemptSignal(List<TaskAttemptRow> attempts) {
         if (attempts.size() <= 1) {
             return false;
