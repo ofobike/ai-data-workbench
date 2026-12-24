@@ -161,7 +161,7 @@ Windows PowerShell 可将 `\` 换成 `` ` `` 或合并成一行。容器内应�
 
 ## 5. 配置环境变量（含 Mock / Live）
 
-Compose 支持项目根目录 `.env`（不要提交到 Git，`.gitignore` 已忽略 `.env`）。示例：
+Compose 支持项目根目录 `.env`（不要提交到 Git，`.gitignore` 已忽略 `.env`）。如果根目录没有 `.env` 但存在 `backend/.env`，`deploy.sh` 会自动使用 `--env-file backend/.env`，并把容器内的 `MYSQL_HOST` 覆盖为 `host.docker.internal`（`backend/.env` 里的 `localhost` 只适合本机直接跑 jar）。示例：
 
 ```dotenv
 # 已有 MySQL 模式（full 模式内部会自动覆盖为 mysql:3306）

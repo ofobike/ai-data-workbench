@@ -10,6 +10,7 @@ MODE="${1:-existing}"
 PORT="${SERVER_PORT:-8080}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 COMPOSE_ARGS=(-f docker-compose.yml)
+COMPOSE_ENV_ARGS=()
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "未找到 docker，请先安装 Docker Desktop 或 Docker Engine。" >&2
@@ -31,7 +32,14 @@ else
   exit 2
 fi
 
-docker compose "${COMPOSE_ARGS[@]}" up -d --build
+# 兼容把环境变量写在 backend/.env 的情况；容器访问宿主机 MySQL 不能用 localhost
+if [ ! -f .env ] && [ -f backend/.env ]; then
+  COMPOSE_ENV_ARGS+=(--env-file backend/.env)
+  export MYSQL_HOST="${MYSQL_HOST:-host.docker.internal}"
+  echo "检测到 backend/.env，使用该文件作为 Compose 环境；容器内 MYSQL_HOST=host.docker.internal"
+fi
+
+docker compose "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_ARGS[@]}" up -d --build
 
 echo "等待后端健康检查 http://localhost:${PORT}/api/health ..."
 HEALTH=""
@@ -44,7 +52,7 @@ done
 
 if [ -z "$HEALTH" ]; then
   echo "后端未在预期时间内通过健康检查，最近日志如下：" >&2
-  docker compose "${COMPOSE_ARGS[@]}" logs --tail=120 backend >&2 || true
+  docker compose "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_ARGS[@]}" logs --tail=120 backend >&2 || true
   exit 1
 fi
 
@@ -71,9 +79,14 @@ for _ in $(seq 1 30); do
 done
 if [ -z "$FRONTEND_OK" ]; then
   echo "前端未在预期时间内启动，最近日志如下：" >&2
-  docker compose "${COMPOSE_ARGS[@]}" logs --tail=80 frontend >&2 || true
+  docker compose "${COMPOSE_ENV_ARGS[@]}" "${COMPOSE_ARGS[@]}" logs --tail=80 frontend >&2 || true
   exit 1
 fi
 echo "后端：http://localhost:${PORT}"
 echo "前端：http://localhost:${FRONTEND_PORT}"
-echo "部署完成。查看日志：docker compose ${COMPOSE_ARGS[*]} logs -f backend frontend"
+LOG_CMD="docker compose"
+if [ "${#COMPOSE_ENV_ARGS[@]}" -gt 0 ]; then
+  LOG_CMD+=" ${COMPOSE_ENV_ARGS[*]}"
+fi
+LOG_CMD+=" ${COMPOSE_ARGS[*]} logs -f backend frontend"
+echo "部署完成。查看日志：${LOG_CMD}"
