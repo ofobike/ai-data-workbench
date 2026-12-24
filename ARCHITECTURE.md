@@ -114,3 +114,10 @@ WHERE e.analysis_due_at <= :as_of
 - 已有 `analysis_jobs.request_id` 唯一索引（`Idempotency-Key`）；在用生成列唯一索引限制同一 capture/task 的活跃 job；`task_attempts UNIQUE(task_key, attempt_no)`、`analysis_results UNIQUE(task_key, result_version)` 防止重复业务结果。
 - 插入冲突时重查原 job/action 并返回原结果；重试使用同一幂等键，不新增重复 attempt/result。
 - 当前实现的 `synchronized` 锁只在单 JVM 内有效；多实例部署时改用队列消费者幂等、数据库租约/乐观锁或 Redis 分布式锁。
+
+## 5. AI 工具参与与人工检查
+
+- AI 工具：用于需求拆解、spec/接口字段草稿、后端分包与骨架、MyBatis XML、前端页面初稿、注释和文档初稿；不参与真实密钥或客户数据处理。
+- 人工（本人检查、测试和修改）：复核状态口径、有效完成判定、证据/引用校验和幂等规则；实际执行 Maven 构建、启动 MySQL/Flyway、导入 seed、总览/任务/重解析/巡检/补采恢复与 traceId 验证；根据测试结果调整规则、修复接口和页面交互；完成密钥扫描、打包和 GitHub 提交检查。
+- 自动化测试尚未补齐，当前验证以人工命令和浏览器实测为主；后续需要补充单元/集成测试固化上述检查。
+- 题目未要求量化 AI/人工代码占比，本项目不虚报百分比。
