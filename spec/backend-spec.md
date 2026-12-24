@@ -322,21 +322,21 @@ public interface AnswerAnalyzer {
 
 ## 10. 本轮验收清单
 
-- [ ] `mvn -q -DskipTests package` 通过；
-- [ ] 启动后 `/api/health` 返回 UP；
-- [ ] `POST /api/admin/import-seed` 导入 9 张种子表且行数匹配 manifest；
-- [ ] `GET /api/overview` 返回 expected=144、validCompleted=100、completionRate=0.6944、mentionRate=0.68（无筛选）；
-- [ ] `GET /api/tasks` 可筛选、分页，含最新状态与失败原因；
-- [ ] `GET /api/tasks/{taskKey}` 返回 raw_answer、evidence、citation、attempt 历史；
-- [ ] Mock/Live 模式启动日志与 job 响应明确标识 mode；
-- [ ] 重解析与恢复的异步状态可轮询，重复请求不产生并发重复结果；
-- [ ] 巡检返回 10 类异常（基线 62 条发现：57 OPEN + 5 SUPERSEDED，覆盖 49 个任务）；MySQL 数据在服务重启后仍可查询。
-- [ ] `dev` profile 启动、Flyway 迁移记录（`flyway_schema_history`）与 Logback 文件落盘均正常。
-- [ ] 所有 SQL 位于 `resources/mapper/*.xml`，代码中无 `JdbcClient` / `JdbcTemplate` 直接访问。
+- [x] `mvn -q -DskipTests package` 通过；
+- [x] 启动后 `/api/health` 返回 UP；
+- [x] `POST /api/admin/import-seed` 导入 9 张种子表且行数匹配 manifest；
+- [x] `GET /api/overview` 返回 expected=144、validCompleted=100、completionRate=0.6944、mentionRate=0.68（无筛选）；
+- [x] `GET /api/tasks` 可筛选、分页，含最新状态与失败原因；
+- [x] `GET /api/tasks/{taskKey}` 返回 raw_answer、evidence、citation、attempt 历史；
+- [x] Mock/Live 模式启动日志与 job 响应明确标识 mode；
+- [x] 重解析与恢复的异步状态可轮询，重复请求不产生并发重复结果；
+- [x] 巡检返回 10 类异常（基线 62 条发现：57 OPEN + 5 SUPERSEDED，覆盖 49 个任务）；MySQL 数据在服务重启后仍可查询。
+- [x] `dev` profile 启动、Flyway 迁移记录（`flyway_schema_history`）与 Logback 文件落盘均正常。
+- [x] 所有 SQL 位于 `resources/mapper/*.xml`，代码中无 `JdbcClient` / `JdbcTemplate` 直接访问。
 
 ## 11. 明确不在本轮交付
 
 - 真实登录、接口鉴权、多租户隔离：写入最终设计说明，不编码实现；
 - 10 万任务/天的队列、分库分表、Redis/ES 等：只写扩展方案，不在 Demo 中过度设计；
 - 真实爬取 ChatGPT/Gemini/Perplexity：使用离线回放数据；
-- 前端页面：在后续任务中按本 spec API 实现。
+- 前端页面：已按本 spec API 实现并完成浏览器端到端验证。

@@ -1,6 +1,6 @@
 # AI 数据采集与分析工作台
 
-一个用于笔试演示的 AI 数据采集、结构化分析、巡检与恢复工作台。当前已完成 **Spring Boot 后端** 与 **Vue 3 前端**，Demo 视频、自动化测试和真实 Live 模型调用尚待完成。
+一个用于笔试演示的 AI 数据采集、结构化分析、巡检与恢复工作台。当前已完成 **Spring Boot 后端**、**Vue 3 前端**、Docker 部署、真实 Live 模型重新解析验证与 Demo 视频录制；自动化测试待补充。
 
 - GitHub：<https://github.com/ofobike/ai-data-workbench>
 - 详细需求拆解：[`spec/backend-spec.md`](spec/backend-spec.md)
@@ -183,7 +183,7 @@ Windows PowerShell 可使用 `$env:SPRING_PROFILES_ACTIVE="dev"` 等写法；不
 | 数据库 | MySQL 8.x + Docker | 已有环境；适合事务、唯一约束和 MySQL 生成列 | 不采用 SQLite；本地需先起 MySQL 容器 |
 | 迁移 | Flyway 11.20.3 | 版本化 DDL，可审计、可重复部署 | 已有其他表的库需 `baseline-version=0` 兼容 |
 | 数据访问 | MyBatis XML | SQL 可见、可控，resultMap 明确，符合题目要求 | XML 样板多于 JPA；复杂 SQL 需手写 |
-| AI 接入 | LangChain4j 1.25.0 | 可切换 Mock 与任意 OpenAI 兼容端点 | 当前无真实密钥，Live 仅完成接入代码，未实际调用 |
+| AI 接入 | LangChain4j 1.25.0 | 可切换 Mock 与任意 OpenAI 兼容端点 | 已用线上 OpenAI 兼容模型验证 Live 重新解析；默认仍使用 Mock 便于复现 |
 | 异步 | Spring 线程池 + `analysis_jobs` 表 | 不引入 MQ 也能展示 QUEUED/RUNNING/SUCCEEDED/FAILED 状态与幂等 | 单 JVM 本地锁；多实例需要队列/租约改造 |
 | 日志/追踪 | Logback + MDC traceId | 请求、SQL、异步任务可串联；中文业务日志便于排查 | Tomcat/Hikari/MyBatis 等框架日志仍为英文 |
 | 配置 | Spring Profiles + 环境变量 | 简单明确，不引入配置中心 | 不使用 Nacos；多环境配置由 `application-{profile}.yml` 管理 |
@@ -235,7 +235,7 @@ curl http://localhost:8080/api/health
 
 返回中的 `analysisMode` 为 `MOCK` 或 `LIVE`，`modelName` 为当前模型名。Live 返回后会继续经过 `EvidenceValidator`：`evidence_text` 必须是 `raw_answer` 子串，`citation_urls` 必须为空或等于采集来源 URL；失败时 job 落库为 `FAILED`，不会写入无效证据。
 
-> 当前进度说明：由于本机没有可用的真实 API Key，Live 代码已接入 LangChain4j 并编译通过，但未实际发起真实模型调用；默认演示使用 Mock，并在健康检查中明确标示模式。
+> 当前进度说明：默认演示使用 Mock，健康检查和日志会明确标示模式；已在本地配置线上 OpenAI 兼容模型，完成了一次真实重新解析调用，模型输出通过了 JSON 结构、原文证据和引用来源校验。切换 Live 时按本节配置环境变量并重启即可。
 
 ## 6. 已完成 / 未完成项
 
@@ -244,18 +244,18 @@ curl http://localhost:8080/api/health
 - 后端数据接入：`seed_all.json` 校验、单事务批量导入、重复导入幂等、重启持久化。
 - 总览与筛选：应有任务、有效完成、未完成、异常任务、完成率、提及率及平台/品牌/日期对比。
 - 任务列表与详情：业务键、提问、最新 attempt、失败原因/尝试次数、原始回答、证据、引用、分析版本、执行历史。
-- AI 分析：Mock 规则解析、LangChain4j Live 接入、JSON 结构校验、证据原文与引用来源校验、失败状态保留。
+- AI 分析：Mock 规则解析、LangChain4j Live 接入、已验证线上 OpenAI 兼容模型的 Live 重新解析；包含 JSON 结构校验、证据原文与引用来源校验、失败状态保留。
 - 巡检与修复：10 类异常检测（缺失、采集失败、分析失败、超时/卡住、重复执行、无分析结果、无效证据、不支持引用、聚合快照不一致等），以及离线补采/恢复前后状态留痕。
 - 可靠性：异步 job 状态机、`Idempotency-Key`、数据库唯一约束、活跃 job 互斥、恢复后异常 `RESOLVED`。
 - 数据与工程：MySQL 8.x、MyBatis XML、Flyway 迁移、Logback 中文业务日志、请求/异步 traceId、中文校验提示、包分层。
 - 前端：Vue 3 + Vite；总览与筛选、任务列表与详情、Mock/Live 状态展示、重新解析异步轮询、巡检、补采恢复、seed 一键导入、刷新后状态持久化。
 - Docker 部署：后端 Dockerfile、前端 Dockerfile + Nginx 代理、Docker Compose 已有 MySQL/full 两种模式、`deploy.sh` 一键脚本。
 - 文档：根 README、`ARCHITECTURE.md`（架构图 + 第 7 部分设计）、`DEPLOY.md`、`backend/README.md`、`spec/backend-spec.md`。
+- Demo 视频：已录制浏览器实机操作演示（约 9 分钟，随提交材料单独提供）。
 
 ### 未完成 / 已知限制
 
-- **Demo 视频未录制**：前端已完成，可录制 5–7 分钟浏览器操作视频。
-- **真实 Live 模型调用未实测**：没有可用 key，当前默认 Mock；需要实际 key 才能验证 Live 端到端。
+- **真实 Live 模式依赖外部端点与网络**：本次已验证一次线上模型重新解析；不同端点、模型或网络条件下可能出现超时或证据校验失败，失败会保留为 `FAILED` job，可按 README 重试。
 - **自动化测试未补齐**：当前验证以人工/命令行为主；证据校验、异常规则、幂等并发、Flyway 迁移仍需固化为单元/集成测试。
 - **多实例部署未加固**：当前版本锁/job 创建锁是 JVM 本地锁，数据库唯一约束兜底；多实例需要分布式锁或数据库租约。
 - **认证、多租户、10 万/天水平扩展**仅在设计文档中回答，未在本 MVP 实现。

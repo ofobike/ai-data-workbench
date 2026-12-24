@@ -1,6 +1,6 @@
 # 系统架构与扩展设计
 
-本文控制在 2 页以内，对应笔试第 7 部分。当前已实现 Spring Boot + MySQL + MyBatis XML + Flyway + LangChain4j 后端以及 Vue 3 前端；Demo 视频与自动化测试待完成。
+本文控制在 2 页以内，对应笔试第 7 部分。当前已实现 Spring Boot + MySQL + MyBatis XML + Flyway + LangChain4j 后端以及 Vue 3 前端；已完成真实 Live 模型重新解析验证并录制 Demo 视频，自动化测试待补充。
 
 ## 1. 架构图
 
